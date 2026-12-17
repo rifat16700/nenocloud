@@ -573,8 +573,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             if (!UserConfig.getInstance(currentAccount).isClientActivated()) {
                 actionBarLayout.addFragmentToStack(getClientNotActivatedFragment());
             } else {
-                MainTabsActivity mainTabsActivity = new MainTabsActivity();
-                actionBarLayout.addFragmentToStack(mainTabsActivity);
+                // NanoCloud hook: launch custom NanoCloud home instead of Telegram MainTabsActivity
+                actionBarLayout.addFragmentToStack(new org.telegram.nanocloud.NanoCloudHomeActivity());
             }
 
             try {
@@ -1221,10 +1221,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     private boolean switchingAccount;
     public void switchToAccount(int account, boolean removeAll) {
-        switchToAccount(account, removeAll, obj -> new MainTabsActivity());
+        // NanoCloud hook: default post-switch landing screen is NanoCloudHomeActivity
+        switchToAccount(account, removeAll, obj -> new org.telegram.nanocloud.NanoCloudHomeActivity());
     }
 
-    public void switchToAccount(int account, boolean removeAll, GenericProvider<Void, MainTabsActivity> dialogsActivityProvider) {
+    public void switchToAccount(int account, boolean removeAll, GenericProvider<Void, BaseFragment> dialogsActivityProvider) {
         if (account == UserConfig.selectedAccount || !UserConfig.isValidAccount(account)) {
             return;
         }
@@ -1252,8 +1253,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         } else {
             actionBarLayout.removeFragmentFromStack(0);
         }
-        MainTabsActivity mainTabsActivity = dialogsActivityProvider.provide(null);
-        actionBarLayout.addFragmentToStack(mainTabsActivity, INavigationLayout.FORCE_ATTACH_VIEW_AS_FIRST);
+        BaseFragment initialFragment = dialogsActivityProvider.provide(null);
+        actionBarLayout.addFragmentToStack(initialFragment, INavigationLayout.FORCE_ATTACH_VIEW_AS_FIRST);
         actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
         if (AndroidUtilities.isTablet()) {
             layersActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
@@ -3368,25 +3369,29 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }
                 } else {
                     if (actionBarLayout.getFragmentStack().isEmpty()) {
-                        MainTabsActivity mainTabsActivity = new MainTabsActivity();
-                        DialogsActivity dialogsActivity = mainTabsActivity.prepareDialogsActivity(null);
                         if (searchQuery != null) {
+                            MainTabsActivity mainTabsActivity = new MainTabsActivity();
+                            DialogsActivity dialogsActivity = mainTabsActivity.prepareDialogsActivity(null);
                             dialogsActivity.setInitialSearchString(searchQuery);
+                            actionBarLayout.addFragmentToStack(mainTabsActivity, INavigationLayout.FORCE_NOT_ATTACH_VIEW);
+                        } else {
+                            // NanoCloud hook: launch custom NanoCloud home on empty stack
+                            actionBarLayout.addFragmentToStack(new org.telegram.nanocloud.NanoCloudHomeActivity(), INavigationLayout.FORCE_NOT_ATTACH_VIEW);
                         }
-                        actionBarLayout.addFragmentToStack(mainTabsActivity, INavigationLayout.FORCE_NOT_ATTACH_VIEW);
                     }
                 }
             } else {
                 if (actionBarLayout.getFragmentStack().isEmpty()) {
                     if (!UserConfig.getInstance(currentAccount).isClientActivated()) {
                         actionBarLayout.addFragmentToStack(getClientNotActivatedFragment(), INavigationLayout.FORCE_NOT_ATTACH_VIEW);
-                    } else {
+                    } else if (searchQuery != null) {
                         MainTabsActivity mainTabsActivity = new MainTabsActivity();
                         DialogsActivity dialogsActivity = mainTabsActivity.prepareDialogsActivity(null);
-                        if (searchQuery != null) {
-                            dialogsActivity.setInitialSearchString(searchQuery);
-                        }
+                        dialogsActivity.setInitialSearchString(searchQuery);
                         actionBarLayout.addFragmentToStack(mainTabsActivity, INavigationLayout.FORCE_NOT_ATTACH_VIEW);
+                    } else {
+                        // NanoCloud hook: launch custom NanoCloud home on empty stack
+                        actionBarLayout.addFragmentToStack(new org.telegram.nanocloud.NanoCloudHomeActivity(), INavigationLayout.FORCE_NOT_ATTACH_VIEW);
                     }
                 }
             }

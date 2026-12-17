@@ -162,6 +162,14 @@ android {
 
         multiDexEnabled true
 
+        // NanoCloud: inject Telegram API credentials from GitHub Secrets / env or local.properties
+        def tgApiIdRaw = (System.getenv("TELEGRAM_API_ID") ?: getProps("TELEGRAM_API_ID") ?: "").toString().trim()
+        def tgApiId = tgApiIdRaw.isInteger() ? tgApiIdRaw : "4"
+        def tgApiHashRaw = (System.getenv("TELEGRAM_API_HASH") ?: getProps("TELEGRAM_API_HASH") ?: "").toString().trim()
+        def tgApiHash = tgApiHashRaw ? tgApiHashRaw : "014b35b6184100b085b0d0572f9b5103"
+        buildConfigField "int", "APP_ID", tgApiId
+        buildConfigField "String", "APP_HASH", "\"${tgApiHash}\""
+
         externalNativeBuild {
             cmake {
                 version '3.22.1'

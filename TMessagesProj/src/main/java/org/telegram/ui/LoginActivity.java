@@ -1640,11 +1640,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 newAccount = false;
                 pendingSwitchingAccount = true;
                 ((LaunchActivity) getParentActivity()).switchToAccount(currentAccount, true, obj -> {
-                    Bundle args = new Bundle();
-                    args.putBoolean("afterSignup", afterSignup);
-                    MainTabsActivity mainTabsActivity = new MainTabsActivity();
-                    mainTabsActivity.prepareDialogsActivity(args);
-                    return mainTabsActivity;
+                    // NanoCloud hook: navigate to custom NanoCloud home after new account login
+                    return new org.telegram.nanocloud.NanoCloudHomeActivity();
                 });
                 pendingSwitchingAccount = false;
                 finishFragment();
@@ -1655,11 +1652,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     twoStepVerification.setFromRegistration(true);
                     presentFragment(twoStepVerification, true);
                 } else {
-                    Bundle args = new Bundle();
-                    args.putBoolean("afterSignup", afterSignup);
-                    MainTabsActivity mainTabsActivity = new MainTabsActivity();
-                    mainTabsActivity.prepareDialogsActivity(args);
-                    presentFragment(mainTabsActivity, true);
+                    // NanoCloud hook: navigate to custom NanoCloud home after login
+                    presentFragment(new org.telegram.nanocloud.NanoCloudHomeActivity(), true);
                 }
 
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.mainUserInfoChanged);
