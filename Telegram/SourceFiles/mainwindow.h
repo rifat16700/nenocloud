@@ -18,6 +18,10 @@ namespace Main {
 class Account;
 } // namespace Main
 
+namespace NanoCloud {
+class MainWidget;
+} // namespace NanoCloud
+
 namespace Intro {
 class Widget;
 enum class EnterPoint : uchar;
@@ -149,6 +153,8 @@ private:
 	object_ptr<Window::SetupEmailLockWidget> _setupEmailLock = { nullptr };
 	object_ptr<Intro::Widget> _intro = { nullptr };
 	object_ptr<MainWidget> _main = { nullptr };
+	// NanoCloud overlay screen shown right after login (pointer layer over _main).
+	object_ptr<NanoCloud::MainWidget> _nanoCloud = { nullptr };
 	base::unique_qptr<Ui::LayerStackWidget> _layer;
 	rpl::variable<bool> _boxShown = false;
 	rpl::variable<bool> _layerShown = false;

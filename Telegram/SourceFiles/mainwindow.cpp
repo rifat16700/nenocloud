@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
+#include "nanocloud/nanocloud_main_widget.h"
 #include "settings/settings_intro.h"
 #include "storage/storage_account.h"
 #include "test/test_session_end.h"
@@ -154,6 +155,7 @@ void MainWindow::finishFirstShow() {
 
 void MainWindow::clearWidgetsHook() {
 	_mediaPreview.destroy();
+	_nanoCloud.destroy();
 	_main.destroy();
 	_intro.destroy();
 	if (!Core::App().passcodeLocked()) {
@@ -184,6 +186,9 @@ void MainWindow::setupPasscodeLock() {
 	if (_main) {
 		_main->hide();
 	}
+	if (_nanoCloud) {
+		_nanoCloud->hide();
+	}
 	if (_intro) {
 		_intro->hide();
 	}
@@ -208,6 +213,9 @@ void MainWindow::setupSetupEmailLock() {
 	ui_hideSettingsAndLayer(anim::type::instant);
 	if (_main) {
 		_main->hide();
+	}
+	if (_nanoCloud) {
+		_nanoCloud->hide();
 	}
 	if (_intro) {
 		_intro->hide();
@@ -247,6 +255,9 @@ void MainWindow::clearSetupEmailLock() {
 		_main->show();
 		updateControlsGeometry();
 		_main->showAnimated(std::move(oldContentCache), true);
+		if (_nanoCloud) {
+			_nanoCloud->show();
+		}
 	}
 }
 
@@ -271,6 +282,9 @@ void MainWindow::clearPasscodeLock() {
 		_main->show();
 		updateControlsGeometry();
 		_main->showAnimated(std::move(oldContentCache), true);
+		if (_nanoCloud) {
+			_nanoCloud->show();
+		}
 		Core::App().checkStartUrls();
 	}
 }
@@ -339,6 +353,18 @@ void MainWindow::setupMain(
 	auto created = object_ptr<MainWidget>(bodyWidget(), sessionController());
 	clearWidgets();
 	_main = std::move(created);
+	// NanoCloud hook: keep Telegram's _main engine alive underneath and show custom NanoCloud UI on top.
+	_nanoCloud = object_ptr<NanoCloud::MainWidget>(
+		bodyWidget(),
+		sessionController(),
+		crl::guard(this, [=] {
+			if (_nanoCloud) {
+				_nanoCloud->hide();
+			}
+			if (_main) {
+				_main->setInnerFocus();
+			}
+		}));
 	updateControlsGeometry();
 	Ui::SendPendingMoveResizeEvents(_main);
 	auto params = Window::SectionShow(Window::SectionShow::Way::ClearStack);
@@ -346,6 +372,9 @@ void MainWindow::setupMain(
 	_main->controller()->showByInitialId(params, singlePeerShowAtMsgId);
 	if (_passcodeLock || _setupEmailLock) {
 		_main->hide();
+		if (_nanoCloud) {
+			_nanoCloud->hide();
+		}
 	} else {
 		_main->show();
 		updateControlsGeometry();
@@ -353,6 +382,11 @@ void MainWindow::setupMain(
 			_main->showAnimated(std::move(oldContentCache));
 		} else {
 			_main->activate();
+		}
+		if (_nanoCloud) {
+			_nanoCloud->show();
+			_nanoCloud->raise();
+			_nanoCloud->setInnerFocus();
 		}
 		Core::App().checkStartUrls();
 	}
@@ -368,6 +402,9 @@ void MainWindow::showSettings() {
 	}
 
 	if (const auto session = sessionController()) {
+		if (_nanoCloud) {
+			_nanoCloud->hide();
+		}
 		session->showSettings();
 	} else {
 		controller().hideLayer(anim::type::instant);
@@ -647,6 +684,8 @@ void MainWindow::setInnerFocus() {
 		_passcodeLock->setInnerFocus();
 	} else if (_setupEmailLock) {
 		_setupEmailLock->setInnerFocus();
+	} else if (_nanoCloud && !_nanoCloud->isHidden()) {
+		_nanoCloud->setInnerFocus();
 	} else if (_main) {
 		_main->setInnerFocus();
 	} else if (_intro) {
@@ -730,6 +769,7 @@ bool MainWindow::takeThirdSectionFromLayer() {
 }
 
 void MainWindow::fixOrder() {
+	if (_nanoCloud && !_nanoCloud->isHidden()) _nanoCloud->raise();
 	if (_setupEmailLock) _setupEmailLock->raise();
 	if (_passcodeLock) _passcodeLock->raise();
 	if (_layer) _layer->raise();
@@ -788,6 +828,7 @@ void MainWindow::updateControlsGeometry() {
 			mainWidth,
 			body.height() });
 	}
+	if (_nanoCloud) _nanoCloud->setGeometry(body);
 	if (_intro) _intro->setGeometry(body);
 	if (_layer) _layer->setGeometry(body);
 	if (_mediaPreview) _mediaPreview->setGeometry(body);

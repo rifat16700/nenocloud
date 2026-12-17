@@ -2956,6 +2956,12 @@ PRIVATE
     mainwidget.h
     mainwindow.cpp
     mainwindow.h
+    nanocloud/nanocloud_bridge.cpp
+    nanocloud/nanocloud_bridge.h
+    nanocloud/nanocloud_main_widget.cpp
+    nanocloud/nanocloud_main_widget.h
+    nanocloud/nanocloud_protocol.cpp
+    nanocloud/nanocloud_protocol.h
     settings.cpp
     settings.h
     stdafx.h
