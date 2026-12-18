@@ -856,9 +856,9 @@ void Bridge::forwardMsgIdsToPeer(
 		return;
 	}
 	using Flag = MTPmessages_ForwardMessages::Flag;
-	Flag flags = Flag(0);
+	MTPmessages_ForwardMessages::Flags flags;
 	if (stripTags) {
-		// Telegram User mode: strip NanoCloud #nc|... captions and author tag cleanly.
+		// Strip NanoCloud metadata captions and author tag cleanly.
 		flags |= Flag::f_drop_author | Flag::f_drop_media_captions;
 	}
 	QVector<MTPint> ids;
@@ -877,16 +877,16 @@ void Bridge::forwardMsgIdsToPeer(
 		MTP_int(0),
 		MTP_int(0),
 		MTP_inputPeerEmpty(),
-		MTPint(),
+		MTPInputQuickReplyShortcut(),
 		MTP_long(0),
-		MTPint(),
+		MTP_int(0),
 		MTP_long(0),
 		MTPSuggestedPost()
 	)).done([=](const MTPUpdates &result) {
 		_controller->session().api().applyUpdates(result);
 		if (onDone) {
 			onDone(true, stripTags
-				? u"Forwarded cleanly (tags stripped for Telegram user)."_q
+				? u"Forwarded cleanly (metadata tags stripped)."_q
 				: u"Forwarded with NanoCloud tags."_q);
 		}
 	}).fail([=](const MTP::Error &err) {
