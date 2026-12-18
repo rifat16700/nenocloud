@@ -356,15 +356,7 @@ void MainWindow::setupMain(
 	// NanoCloud hook: keep Telegram's _main engine alive underneath and show custom NanoCloud UI on top.
 	_nanoCloud = object_ptr<NanoCloud::MainWidget>(
 		bodyWidget(),
-		sessionController(),
-		crl::guard(this, [=] {
-			if (_nanoCloud) {
-				_nanoCloud->hide();
-			}
-			if (_main) {
-				_main->setInnerFocus();
-			}
-		}));
+		sessionController());
 	updateControlsGeometry();
 	Ui::SendPendingMoveResizeEvents(_main);
 	auto params = Window::SectionShow(Window::SectionShow::Way::ClearStack);
@@ -401,10 +393,13 @@ void MainWindow::showSettings() {
 		return;
 	}
 
-	if (const auto session = sessionController()) {
-		if (_nanoCloud) {
-			_nanoCloud->hide();
-		}
+	if (_nanoCloud) {
+		// Pure NanoCloud UI: route settings shortcut to NanoCloud's own Settings tab instead of exposing Telegram UI.
+		_nanoCloud->openSettingsTab();
+		_nanoCloud->show();
+		_nanoCloud->raise();
+		_nanoCloud->setInnerFocus();
+	} else if (const auto session = sessionController()) {
 		session->showSettings();
 	} else {
 		controller().hideLayer(anim::type::instant);

@@ -2958,10 +2958,14 @@ PRIVATE
     mainwindow.h
     nanocloud/nanocloud_bridge.cpp
     nanocloud/nanocloud_bridge.h
+    nanocloud/nanocloud_index_store.cpp
+    nanocloud/nanocloud_index_store.h
     nanocloud/nanocloud_main_widget.cpp
     nanocloud/nanocloud_main_widget.h
     nanocloud/nanocloud_protocol.cpp
     nanocloud/nanocloud_protocol.h
+    nanocloud/nanocloud_win_shell.cpp
+    nanocloud/nanocloud_win_shell.h
     settings.cpp
     settings.h
     stdafx.h
