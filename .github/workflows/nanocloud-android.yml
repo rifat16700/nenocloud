@@ -5,6 +5,15 @@ on:
     branches:
       - android
   workflow_dispatch:
+    inputs:
+      abi:
+        description: 'Target ABI (arm64-v8a is ~4x faster; use all for universal release APK)'
+        required: false
+        default: 'arm64-v8a'
+        type: choice
+        options:
+          - arm64-v8a
+          - all
 
 concurrency:
   group: nanocloud-android-${{ github.ref }}
@@ -37,6 +46,11 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Install ccache
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache
+
       - name: Set up Android SDK 36 & NDK 27.2.12479018
         run: |
           SDK_MGR="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
@@ -53,27 +67,45 @@ jobs:
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Cache native C++/NDK (.cxx) build artifacts
-        uses: actions/cache@v4
+      - name: Restore ccache for C++/NDK
+        uses: actions/cache/restore@v4
         with:
-          path: |
-            TMessagesProj/.cxx
-            TMessagesProj/build/intermediates/cxx
-          key: android-cxx-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt', '.gitmodules', 'TMessagesProj/build.gradle') }}
+          path: ${{ runner.temp }}/ccache
+          key: android-ccache-${{ inputs.abi || 'arm64-v8a' }}-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt', '.gitmodules', 'TMessagesProj/build.gradle') }}-${{ github.run_id }}
           restore-keys: |
-            android-cxx-
+            android-ccache-${{ inputs.abi || 'arm64-v8a' }}-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt', '.gitmodules', 'TMessagesProj/build.gradle') }}-
+            android-ccache-${{ inputs.abi || 'arm64-v8a' }}-
 
       - name: Build NanoCloud Android APK
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          USE_CCACHE: "1"
+          CCACHE_DIR: ${{ runner.temp }}/ccache
+          CCACHE_MAXSIZE: 4G
+          CCACHE_COMPRESS: "1"
+          CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
         run: |
           chmod +x gradlew
           ./gradlew :TMessagesProj_App:assembleAfatDebug \
+            -PabiFilter=${{ inputs.abi || 'arm64-v8a' }} \
             --build-cache \
             --parallel \
             --stacktrace \
             -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g"
+
+      - name: Show ccache stats
+        if: always()
+        env:
+          CCACHE_DIR: ${{ runner.temp }}/ccache
+        run: ccache -s || true
+
+      - name: Save ccache (always, even on compile failure)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: android-ccache-${{ inputs.abi || 'arm64-v8a' }}-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt', '.gitmodules', 'TMessagesProj/build.gradle') }}-${{ github.run_id }}
 
       - name: Upload NanoCloud Android APK
         uses: actions/upload-artifact@v4

@@ -510,6 +510,13 @@ public final class NanoCloudIndexStore {
         return null;
     }
 
+    public synchronized boolean mergeRemote(byte[] remoteJsonBytes) {
+        if (remoteJsonBytes == null || remoteJsonBytes.length == 0) {
+            return false;
+        }
+        return mergeRemote(new String(remoteJsonBytes, StandardCharsets.UTF_8));
+    }
+
     public synchronized boolean mergeRemote(String remoteJson) {
         NanoCloudIndexStore remote = new NanoCloudIndexStore(pillar, null);
         if (!remote.fromJsonString(remoteJson)) {

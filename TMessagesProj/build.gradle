@@ -162,6 +162,13 @@ android {
 
         multiDexEnabled true
 
+        def abiProp = project.findProperty("abiFilter")?.toString()?.trim()
+        if (abiProp && abiProp != "all") {
+            ndk {
+                abiFilters(*abiProp.split(","))
+            }
+        }
+
         // NanoCloud: inject Telegram API credentials from GitHub Secrets / env or local.properties
         def tgApiIdRaw = (System.getenv("TELEGRAM_API_ID") ?: getProps("TELEGRAM_API_ID") ?: "").toString().trim()
         def tgApiId = tgApiIdRaw.isInteger() ? tgApiIdRaw : "4"
@@ -173,7 +180,11 @@ android {
         externalNativeBuild {
             cmake {
                 version '3.22.1'
-                arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23' //, '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                if (System.getenv("USE_CCACHE") == "1") {
+                    arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23', '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
+                } else {
+                    arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23' //, '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                }
                 targets 'tmessages.49', 'twidget'
             }
         }
