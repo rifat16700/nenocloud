@@ -2788,7 +2788,8 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
                     context, "DEL", p.redSoft, p.red,
                     label, "Original: " + item.path,
                     v -> {
-                        if (store.restore(key, true)) {
+                        String restored = store.restore(key, true);
+                        if (restored != null && !restored.isEmpty()) {
                             store.saveToDiskAtomic();
                             syncDeletedStateCaption(item, pillar, false);
                             scheduleMapSync(pillar);
@@ -2798,7 +2799,8 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
                         }
                     },
                     v -> {
-                        if (store.restore(key, false)) {
+                        String restored = store.restore(key, false);
+                        if (restored != null && !restored.isEmpty()) {
                             store.saveToDiskAtomic();
                             syncDeletedStateCaption(item, pillar, false);
                             scheduleMapSync(pillar);
@@ -3161,7 +3163,7 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
         for (int i = 0; i < node.parts.size(); i++) {
             NanoCloudIndexStore.FilePart part = node.parts.get(i);
             if (part.msgId <= 0) continue;
-            String caption = NanoCloudProtocol.buildCaption(
+            String caption = NanoCloudProtocol.buildFileCaption(
                     node.deviceId, node.serial, node.category, node.mtime, orig, drivePath,
                     node.parts.size() > 1 ? (i + 1) : 0,
                     node.parts.size() > 1 ? node.parts.size() : 0,
