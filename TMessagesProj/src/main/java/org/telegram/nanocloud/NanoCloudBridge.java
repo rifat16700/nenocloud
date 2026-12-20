@@ -451,6 +451,7 @@ public final class NanoCloudBridge {
                 if (msg == null || msg.media == null || msg.media.document == null || msg.message == null) {
                     continue;
                 }
+                NanoCloudMediaCache.cacheMessage(account, msg);
                 NanoCloudProtocol.ParsedEntry parsed = NanoCloudProtocol.parseCaption(msg.message);
                 if (parsed == null || parsed.pillar != pillar) {
                     continue;
@@ -627,6 +628,7 @@ public final class NanoCloudBridge {
                 if (callback != null) AndroidUtilities.runOnUIThread(() -> callback.onComplete(false, null));
                 return;
             }
+            NanoCloudMediaCache.cacheMessage(account, found);
             downloadDocumentMessage(account, found, callback);
         });
     }

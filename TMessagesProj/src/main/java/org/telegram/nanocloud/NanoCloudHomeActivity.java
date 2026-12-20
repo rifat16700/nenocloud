@@ -30,6 +30,7 @@ import android.util.Size;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -38,18 +39,25 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.MediaController;
+import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
 
 import java.io.File;
@@ -233,11 +241,29 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
     private final Runnable[] debouncedSyncRunnables = new Runnable[3];
     private final LruCache<String, Bitmap> thumbCache = new LruCache<>(160);
 
-    // Docked audio player state (replaces modal audio popup)
+    // Docked audio player state (native MediaController for cloud, MediaPlayer for local-only)
     private MediaPlayer activeMediaPlayer;
+    private MessageObject activeCloudAudioMo;
     private GalleryEntry activeAudioTrack;
     private boolean activeAudioPlaying = false;
     private boolean activeAudioLoading = false;
+    private boolean audioUserSeeking = false;
+    private SeekBar dockedAudioSeekBar;
+    private TextView dockedAudioTimeLabel;
+    private TextView dockedAudioPlayBtn;
+    private TextView dockedAudioSubLabel;
+    private NanoCloudVideoPlayerView activeVideoPlayerView;
+
+    private final Runnable audioProgressTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (activeAudioTrack == null) {
+                return;
+            }
+            updateDockedAudioProgressUi();
+            AndroidUtilities.runOnUIThread(this, 400L);
+        }
+    };
 
     // Overlay navigation state
     private OverlayMode overlayMode = OverlayMode.NONE;
@@ -273,16 +299,23 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
         nc.addObserver(this, NotificationCenter.messageReceivedByServer);
         nc.addObserver(this, NotificationCenter.fileLoaded);
         nc.addObserver(this, NotificationCenter.fileLoadFailed);
+        nc.addObserver(this, NotificationCenter.messagePlayingDidStart);
+        nc.addObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
+        nc.addObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
         return super.onFragmentCreate();
     }
 
     @Override
     public void onFragmentDestroy() {
+        releaseActiveVideoPlayer();
         releaseAudioPlayer();
         NotificationCenter nc = getNotificationCenter();
         nc.removeObserver(this, NotificationCenter.messageReceivedByServer);
         nc.removeObserver(this, NotificationCenter.fileLoaded);
         nc.removeObserver(this, NotificationCenter.fileLoadFailed);
+        nc.removeObserver(this, NotificationCenter.messagePlayingDidStart);
+        nc.removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
+        nc.removeObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
         for (Runnable r : debouncedSyncRunnables) {
             if (r != null) AndroidUtilities.cancelRunOnUIThread(r);
         }
@@ -842,6 +875,22 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
             NanoCloudBridge.handleFileLoaderNotification(id, args);
             return;
         }
+        if (id == NotificationCenter.messagePlayingDidStart
+                || id == NotificationCenter.messagePlayingPlayStateChanged
+                || id == NotificationCenter.messagePlayingProgressDidChanged) {
+            if (activeCloudAudioMo != null && getParentActivity() != null) {
+                MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+                if (playing != null && playing.getId() == activeCloudAudioMo.getId()) {
+                    activeAudioLoading = false;
+                    activeAudioPlaying = !MediaController.getInstance().isMessagePaused();
+                    updateDockedAudioProgressUi();
+                    if (id == NotificationCenter.messagePlayingPlayStateChanged && activeTab == TAB_AUDIOS) {
+                        renderTabContent(TAB_AUDIOS);
+                    }
+                }
+            }
+            return;
+        }
         if (id == NotificationCenter.messageReceivedByServer && args != null && args.length >= 4) {
             if (!(args[1] instanceof Integer) || !(args[2] instanceof TLRPC.Message) || !(args[3] instanceof Long)) {
                 return;
@@ -851,6 +900,7 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
             long dialogId = (Long) args[3];
             if (dialogId != NanoCloudBridge.getSavedMessagesUserId(currentAccount) || msg.message == null) return;
             if (NanoCloudBridge.isMapSnapshotCaption(msg.message)) return;
+            NanoCloudMediaCache.cacheMessage(currentAccount, msg);
 
             NanoCloudProtocol.ParsedEntry parsed = NanoCloudProtocol.parseCaption(msg.message);
             if (parsed == null || photosStore == null) return;
@@ -938,6 +988,17 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
         if (contentContainer == null || getParentActivity() == null) return;
         Context context = getParentActivity();
         contentContainer.removeAllViews();
+
+        // Photos timeline uses RecyclerView directly (never nested inside a ScrollView) for smooth view recycling.
+        if (tabIndex == TAB_PHOTOS && !(photosShowFolders && selectedPhotoAlbum == null)) {
+            LinearLayout pageRoot = new LinearLayout(context);
+            pageRoot.setOrientation(LinearLayout.VERTICAL);
+            pageRoot.setPadding(0, AndroidUtilities.dp(4), 0, 0);
+            renderPhotosTab(context, pageRoot);
+            contentContainer.addView(pageRoot, LayoutHelper.createFrame(
+                    LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            return;
+        }
 
         ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(true);
@@ -1059,7 +1120,260 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
             body.addView(emptyWrap);
             return;
         }
-        renderGroupedPhotoGrid(context, body, filtered);
+        renderGroupedPhotoRecycler(context, body, filtered);
+    }
+
+    private static final class TimelineRow {
+        final boolean isHeader;
+        final String headerText;
+        final GalleryEntry entry;
+        final int viewerIndex;
+
+        TimelineRow(String headerText) {
+            this.isHeader = true;
+            this.headerText = headerText;
+            this.entry = null;
+            this.viewerIndex = -1;
+        }
+
+        TimelineRow(GalleryEntry entry, int viewerIndex) {
+            this.isHeader = false;
+            this.headerText = null;
+            this.entry = entry;
+            this.viewerIndex = viewerIndex;
+        }
+    }
+
+    private void renderGroupedPhotoRecycler(
+            Context context,
+            LinearLayout container,
+            final List<GalleryEntry> entries
+    ) {
+        Palette p = pal();
+        Map<String, List<GalleryEntry>> grouped = new LinkedHashMap<>();
+        SimpleDateFormat fmt = new SimpleDateFormat("MMM d, yyyy", Locale.US);
+        Calendar todayCal = Calendar.getInstance();
+        String todayKey = fmt.format(todayCal.getTime());
+        todayCal.add(Calendar.DAY_OF_YEAR, -1);
+        String yesterdayKey = fmt.format(todayCal.getTime());
+
+        for (GalleryEntry e : entries) {
+            String key = e.mtime > 0 ? fmt.format(new Date(e.mtime)) : "Earlier";
+            String label = key.equals(todayKey) ? "Today" : key.equals(yesterdayKey) ? "Yesterday" : key;
+            grouped.computeIfAbsent(label, k -> new ArrayList<>()).add(e);
+        }
+
+        final List<GalleryEntry> flatOrdered = new ArrayList<>(entries.size());
+        final List<TimelineRow> rows = new ArrayList<>();
+        final List<Long> cloudIdsToPrefetch = new ArrayList<>();
+        int flatPos = 0;
+        for (Map.Entry<String, List<GalleryEntry>> group : grouped.entrySet()) {
+            rows.add(new TimelineRow(group.getKey()));
+            for (GalleryEntry e : group.getValue()) {
+                flatOrdered.add(e);
+                rows.add(new TimelineRow(e, flatPos++));
+                if (e.localUri == null && e.cloudNode != null && !e.cloudNode.parts.isEmpty()
+                        && e.cloudNode.parts.get(0).msgId > 0) {
+                    cloudIdsToPrefetch.add(e.cloudNode.parts.get(0).msgId);
+                }
+            }
+        }
+
+        int screenWidth = context.getResources().getDisplayMetrics().widthPixels;
+        final int gapPx = AndroidUtilities.dp(2);
+        final int tilePx = Math.max(80, (screenWidth - gapPx * 2) / 3);
+
+        final RecyclerView recycler = new RecyclerView(context);
+        recycler.setClipToPadding(false);
+        recycler.setPadding(0, 0, 0, AndroidUtilities.dp(24));
+        GridLayoutManager glm = new GridLayoutManager(context, 3);
+        glm.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+            @Override
+            public int getSpanSize(int position) {
+                return (position >= 0 && position < rows.size() && rows.get(position).isHeader) ? 3 : 1;
+            }
+        });
+        recycler.setLayoutManager(glm);
+
+        final PhotoTimelineAdapter adapter = new PhotoTimelineAdapter(context, rows, flatOrdered, tilePx, gapPx, p);
+        recycler.setAdapter(adapter);
+        container.addView(recycler, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1.0f));
+
+        if (!cloudIdsToPrefetch.isEmpty()) {
+            NanoCloudMediaCache.prefetchMessages(currentAccount, cloudIdsToPrefetch, adapter::notifyDataSetChanged);
+        }
+    }
+
+    private final class PhotoTimelineAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+        private static final int TYPE_HEADER = 0;
+        private static final int TYPE_TILE = 1;
+
+        private final Context context;
+        private final List<TimelineRow> rows;
+        private final List<GalleryEntry> flatOrdered;
+        private final int tilePx;
+        private final int gapPx;
+        private final Palette palette;
+
+        PhotoTimelineAdapter(
+                Context context,
+                List<TimelineRow> rows,
+                List<GalleryEntry> flatOrdered,
+                int tilePx,
+                int gapPx,
+                Palette palette
+        ) {
+            this.context = context;
+            this.rows = rows;
+            this.flatOrdered = flatOrdered;
+            this.tilePx = tilePx;
+            this.gapPx = gapPx;
+            this.palette = palette;
+        }
+
+        @Override
+        public int getItemViewType(int position) {
+            return rows.get(position).isHeader ? TYPE_HEADER : TYPE_TILE;
+        }
+
+        @Override
+        public int getItemCount() {
+            return rows.size();
+        }
+
+        @NonNull
+        @Override
+        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            if (viewType == TYPE_HEADER) {
+                TextView header = new TextView(context);
+                header.setTypeface(Typeface.DEFAULT_BOLD);
+                header.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                header.setTextColor(palette.text);
+                header.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(10), AndroidUtilities.dp(14), AndroidUtilities.dp(8));
+                header.setLayoutParams(new RecyclerView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                return new HeaderHolder(header);
+            }
+
+            FrameLayout wrapper = new FrameLayout(context);
+            wrapper.setBackgroundColor(palette.surfaceSoft);
+            RecyclerView.LayoutParams rlp = new RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, tilePx);
+            rlp.setMargins(gapPx / 2, gapPx / 2, gapPx / 2, gapPx / 2);
+            wrapper.setLayoutParams(rlp);
+
+            TextView placeholder = new TextView(context);
+            placeholder.setGravity(Gravity.CENTER);
+            placeholder.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+            placeholder.setTextColor(palette.textMuted);
+            placeholder.setMaxLines(2);
+            wrapper.addView(placeholder, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+            BackupImageView cloudThumb = new BackupImageView(context);
+            cloudThumb.setVisibility(View.GONE);
+            wrapper.addView(cloudThumb, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+            ImageView localThumb = new ImageView(context);
+            localThumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            localThumb.setVisibility(View.GONE);
+            wrapper.addView(localThumb, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+            TextView vidBadge = new TextView(context);
+            vidBadge.setText("▶ VIDEO");
+            vidBadge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 9);
+            vidBadge.setTypeface(Typeface.DEFAULT_BOLD);
+            vidBadge.setTextColor(0xFFFFFFFF);
+            vidBadge.setPadding(AndroidUtilities.dp(5), AndroidUtilities.dp(2), AndroidUtilities.dp(5), AndroidUtilities.dp(2));
+            GradientDrawable vbg = new GradientDrawable();
+            vbg.setCornerRadius(AndroidUtilities.dp(4));
+            vbg.setColor(0xAA000000);
+            vidBadge.setBackground(vbg);
+            vidBadge.setVisibility(View.GONE);
+            wrapper.addView(vidBadge, LayoutHelper.createFrame(
+                    LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
+                    Gravity.BOTTOM | Gravity.LEFT, 5, 0, 0, 5));
+
+            TextView backupBadge = new TextView(context);
+            backupBadge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10);
+            backupBadge.setTypeface(Typeface.DEFAULT_BOLD);
+            backupBadge.setTextColor(0xFFFFFFFF);
+            backupBadge.setGravity(Gravity.CENTER);
+            backupBadge.setVisibility(View.GONE);
+            wrapper.addView(backupBadge, LayoutHelper.createFrame(20, 20, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, 5, 5));
+
+            return new TileHolder(wrapper, placeholder, cloudThumb, localThumb, vidBadge, backupBadge);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+            TimelineRow row = rows.get(position);
+            if (holder instanceof HeaderHolder) {
+                ((HeaderHolder) holder).title.setText(row.headerText);
+                return;
+            }
+            TileHolder th = (TileHolder) holder;
+            GalleryEntry entry = row.entry;
+            th.placeholder.setText(entry.isVideo ? "▶\n" + entry.folderName : "☁\n" + entry.folderName);
+            th.placeholder.setVisibility(View.VISIBLE);
+            th.cloudThumb.setVisibility(View.GONE);
+            th.localThumb.setVisibility(View.GONE);
+
+            if (entry.localUri != null) {
+                th.localThumb.setVisibility(View.VISIBLE);
+                loadThumbnailInto(context, entry, th.localThumb, th.placeholder);
+            } else if (entry.cloudNode != null && !entry.cloudNode.parts.isEmpty()) {
+                long msgId = entry.cloudNode.parts.get(0).msgId;
+                MessageObject mo = NanoCloudMediaCache.getMessageObject(currentAccount, msgId);
+                if (mo != null && NanoCloudMediaCache.bindCloudThumbnail(th.cloudThumb, mo, false)) {
+                    th.cloudThumb.setVisibility(View.VISIBLE);
+                    th.placeholder.setVisibility(View.GONE);
+                }
+            }
+
+            th.vidBadge.setVisibility(entry.isVideo ? View.VISIBLE : View.GONE);
+            if (entry.state != BackupState.BACKED_UP) {
+                th.backupBadge.setVisibility(View.VISIBLE);
+                th.backupBadge.setText(entry.state == BackupState.BACKING_UP ? "↑" : "○");
+                GradientDrawable bbg = new GradientDrawable();
+                bbg.setShape(GradientDrawable.OVAL);
+                bbg.setColor(entry.state == BackupState.BACKING_UP ? palette.accent : 0xB8B06000);
+                th.backupBadge.setBackground(bbg);
+            } else {
+                th.backupBadge.setVisibility(View.GONE);
+            }
+
+            final int viewerIdx = row.viewerIndex;
+            th.itemView.setOnClickListener(v -> openPhotoViewer(flatOrdered, viewerIdx));
+        }
+
+        final class HeaderHolder extends RecyclerView.ViewHolder {
+            final TextView title;
+            HeaderHolder(TextView title) { super(title); this.title = title; }
+        }
+
+        final class TileHolder extends RecyclerView.ViewHolder {
+            final TextView placeholder;
+            final BackupImageView cloudThumb;
+            final ImageView localThumb;
+            final TextView vidBadge;
+            final TextView backupBadge;
+
+            TileHolder(
+                    View root,
+                    TextView placeholder,
+                    BackupImageView cloudThumb,
+                    ImageView localThumb,
+                    TextView vidBadge,
+                    TextView backupBadge
+            ) {
+                super(root);
+                this.placeholder = placeholder;
+                this.cloudThumb = cloudThumb;
+                this.localThumb = localThumb;
+                this.vidBadge = vidBadge;
+                this.backupBadge = backupBadge;
+            }
+        }
     }
 
     private void showPhotoFilterPopup(Context context, View anchor) {
@@ -1411,38 +1725,111 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
         blackRoot.setBackgroundColor(0xFF000000);
         blackRoot.setClickable(true);
 
-        // Center image / media stage
-        final ImageView fullImg = new ImageView(context);
-        fullImg.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        blackRoot.addView(fullImg, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER, 0, 72, 0, 86));
+        if (entry.isVideo) {
+            final NanoCloudVideoPlayerView playerView = new NanoCloudVideoPlayerView(context);
+            activeVideoPlayerView = playerView;
+            blackRoot.addView(playerView, LayoutHelper.createFrame(
+                    LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER, 0, 72, 0, 62));
 
-        final LinearLayout fallbackStage = new LinearLayout(context);
-        fallbackStage.setOrientation(LinearLayout.VERTICAL);
-        fallbackStage.setGravity(Gravity.CENTER);
-        TextView bigIcon = new TextView(context);
-        bigIcon.setText(entry.isVideo ? "🎬" : "🖼");
-        bigIcon.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 48);
-        bigIcon.setGravity(Gravity.CENTER);
-        fallbackStage.addView(bigIcon);
-        TextView bigCaption = new TextView(context);
-        bigCaption.setText(entry.displayName);
-        bigCaption.setTextColor(0xFFE3E3E3);
-        bigCaption.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        bigCaption.setTypeface(Typeface.DEFAULT_BOLD);
-        bigCaption.setGravity(Gravity.CENTER);
-        bigCaption.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(10), AndroidUtilities.dp(24), AndroidUtilities.dp(6));
-        fallbackStage.addView(bigCaption);
-        TextView subHint = new TextView(context);
-        subHint.setText(entry.isVideo
-                ? "Tap 'Open with' below to play video"
-                : (entry.localUri != null ? "Loading full resolution..." : "Cloud item — tap 'Open with' or 'Save'"));
-        subHint.setTextColor(0xFF9AA0A6);
-        subHint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-        fallbackStage.addView(subHint);
-        blackRoot.addView(fallbackStage, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER, 24, 90, 24, 100));
+            if (entry.localUri != null) {
+                playerView.playLocalUri(entry.localUri);
+            } else if (entry.cloudNode != null && entry.cloudNode.parts.size() == 1
+                    && entry.cloudNode.parts.get(0).msgId > 0) {
+                playerView.showStatusMessage("Starting cloud stream...");
+                long msgId = entry.cloudNode.parts.get(0).msgId;
+                NanoCloudMediaCache.resolveSingleMessage(currentAccount, msgId, mo -> {
+                    if (activeVideoPlayerView != playerView) return;
+                    if (mo != null && mo.getDocument() != null) {
+                        playerView.playCloudMessage(currentAccount, mo);
+                    } else {
+                        playerView.showStatusMessage("Could not resolve cloud stream. Tap 'Open with' or 'Save'.");
+                    }
+                });
+            } else if (entry.cloudNode != null && entry.cloudNode.parts.size() > 1) {
+                playerView.showStatusMessage("Multi-part (>1.9 GB) video. Preparing streaming fallback — tap 'Download & Play' below or 'Save'.");
+                TextView dlPlayBtn = makeViewerBottomAction(context, "▶ Download & Play", v -> {
+                    playerView.showStatusMessage("Downloading & assembling chunks...");
+                    File stage = new File(context.getFilesDir(), "cache/nanocloud_stream/" + entry.displayName);
+                    NanoCloudBridge.downloadNodeParts(context, currentAccount, entry.cloudNode, stage, (ok, file) -> {
+                        if (activeVideoPlayerView != playerView) return;
+                        if (ok && file != null && file.exists()) {
+                            playerView.playLocalUri(Uri.fromFile(file));
+                        } else {
+                            playerView.showStatusMessage("Failed to assemble multi-part video.");
+                        }
+                    });
+                });
+                GradientDrawable dBg = new GradientDrawable();
+                dBg.setCornerRadius(AndroidUtilities.dp(18));
+                dBg.setColor(0xFF1A73E8);
+                dlPlayBtn.setBackground(dBg);
+                dlPlayBtn.setPadding(AndroidUtilities.dp(18), AndroidUtilities.dp(10), AndroidUtilities.dp(18), AndroidUtilities.dp(10));
+                blackRoot.addView(dlPlayBtn, LayoutHelper.createFrame(
+                        LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 0, 64, 0, 0));
+            } else {
+                playerView.showStatusMessage("Video upload is still pending confirmation.");
+            }
+        } else {
+            // Native pinch-to-zoom, pan & swipe-to-step image viewer backed by 3-tier BackupImageView
+            final NanoCloudZoomImageView zoomView = new NanoCloudZoomImageView(context);
+            zoomView.setSwipeListener(new NanoCloudZoomImageView.SwipeListener() {
+                @Override
+                public void onSwipeLeft() {
+                    if (viewerIndex < viewerList.size() - 1) {
+                        viewerIndex++;
+                        renderOverlay();
+                    }
+                }
 
-        // Load preview image into viewer cleanly (never writes to Downloads!)
-        loadFullScreenPreview(context, entry, fullImg, fallbackStage);
+                @Override
+                public void onSwipeRight() {
+                    if (viewerIndex > 0) {
+                        viewerIndex--;
+                        renderOverlay();
+                    }
+                }
+            });
+            blackRoot.addView(zoomView, LayoutHelper.createFrame(
+                    LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER, 0, 72, 0, 68));
+
+            final TextView loadingHint = new TextView(context);
+            loadingHint.setText(entry.localUri != null ? "Loading full resolution..." : "Loading cloud image...");
+            loadingHint.setTextColor(0xFF9AA0A6);
+            loadingHint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            loadingHint.setGravity(Gravity.CENTER);
+            blackRoot.addView(loadingHint, LayoutHelper.createFrame(
+                    LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
+
+            if (entry.localUri != null) {
+                Context appCtx = context.getApplicationContext();
+                final String targetKey = entry.cacheKey();
+                zoomView.setTag(targetKey);
+                Utilities.globalQueue.postRunnable(() -> {
+                    Bitmap bmp = decodeSampledUri(appCtx, entry.localUri, 1600, 1600);
+                    if (bmp != null) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (targetKey.equals(zoomView.getTag())) {
+                                zoomView.setLocalBitmap(bmp);
+                                loadingHint.setVisibility(View.GONE);
+                            }
+                        });
+                    }
+                });
+            } else if (entry.cloudNode != null && !entry.cloudNode.parts.isEmpty()
+                    && entry.cloudNode.parts.get(0).msgId > 0) {
+                long msgId = entry.cloudNode.parts.get(0).msgId;
+                NanoCloudMediaCache.resolveSingleMessage(currentAccount, msgId, mo -> {
+                    if (overlayMode != OverlayMode.PHOTO_VIEWER) return;
+                    if (mo != null && zoomView.setCloudMessage(mo)) {
+                        loadingHint.setVisibility(View.GONE);
+                    } else {
+                        loadingHint.setText("Cloud item — tap 'Open with' or 'Save'");
+                    }
+                });
+            } else {
+                loadingHint.setText("Cloud item pending upload confirmation.");
+            }
+        }
 
         // Prev / Next arrow pills on left & right edges
         if (viewerIndex > 0) {
@@ -1928,19 +2315,39 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
         }
     }
 
+    private void releaseActiveVideoPlayer() {
+        if (activeVideoPlayerView != null) {
+            activeVideoPlayerView.release();
+            activeVideoPlayerView = null;
+        }
+    }
+
     private void playAudioDirect(Context context, GalleryEntry entry) {
-        if (activeAudioTrack != null && activeAudioTrack.cacheKey().equals(entry.cacheKey())
-                && activeMediaPlayer != null && !activeAudioLoading) {
-            if (activeMediaPlayer.isPlaying()) {
-                activeMediaPlayer.pause();
-                activeAudioPlaying = false;
-            } else {
-                activeMediaPlayer.start();
-                activeAudioPlaying = true;
+        if (activeAudioTrack != null && activeAudioTrack.cacheKey().equals(entry.cacheKey())) {
+            if (activeCloudAudioMo != null) {
+                if (MediaController.getInstance().isMessagePaused()) {
+                    MediaController.getInstance().playMessage(activeCloudAudioMo);
+                    activeAudioPlaying = true;
+                } else {
+                    MediaController.getInstance().pauseMessage(activeCloudAudioMo);
+                    activeAudioPlaying = false;
+                }
+                renderDockedAudioBar(context);
+                if (activeTab == TAB_AUDIOS) renderTabContent(TAB_AUDIOS);
+                return;
             }
-            renderDockedAudioBar(context);
-            renderTabContent(activeTab);
-            return;
+            if (activeMediaPlayer != null && !activeAudioLoading) {
+                if (activeMediaPlayer.isPlaying()) {
+                    activeMediaPlayer.pause();
+                    activeAudioPlaying = false;
+                } else {
+                    activeMediaPlayer.start();
+                    activeAudioPlaying = true;
+                }
+                renderDockedAudioBar(context);
+                if (activeTab == TAB_AUDIOS) renderTabContent(TAB_AUDIOS);
+                return;
+            }
         }
 
         releaseAudioPlayer();
@@ -1948,9 +2355,32 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
         activeAudioPlaying = false;
         activeAudioLoading = true;
         renderDockedAudioBar(context);
+        AndroidUtilities.cancelRunOnUIThread(audioProgressTicker);
+        AndroidUtilities.runOnUIThread(audioProgressTicker, 400L);
 
         if (entry.localUri != null) {
             startMediaPlayerUri(context, entry.localUri);
+            return;
+        }
+        if (entry.cloudNode != null && entry.cloudNode.parts.size() == 1
+                && entry.cloudNode.parts.get(0).msgId > 0) {
+            long msgId = entry.cloudNode.parts.get(0).msgId;
+            NanoCloudMediaCache.resolveSingleMessage(currentAccount, msgId, mo -> {
+                if (activeAudioTrack == null || !activeAudioTrack.cacheKey().equals(entry.cacheKey())) return;
+                if (mo != null && mo.getDocument() != null) {
+                    activeCloudAudioMo = mo;
+                    activeAudioLoading = false;
+                    // Native Telegram background playback via MusicPlayerService + notification controls
+                    MediaController.getInstance().playMessage(mo);
+                    activeAudioPlaying = true;
+                    renderDockedAudioBar(context);
+                    if (activeTab == TAB_AUDIOS) renderTabContent(TAB_AUDIOS);
+                } else {
+                    activeAudioLoading = false;
+                    Toast.makeText(context, "Could not start cloud audio playback.", Toast.LENGTH_SHORT).show();
+                    renderDockedAudioBar(context);
+                }
+            });
             return;
         }
         if (entry.cloudNode == null || entry.cloudNode.parts.isEmpty() || entry.cloudNode.parts.get(0).msgId <= 0) {
@@ -2006,6 +2436,14 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
     }
 
     private void releaseAudioPlayer() {
+        AndroidUtilities.cancelRunOnUIThread(audioProgressTicker);
+        if (activeCloudAudioMo != null) {
+            try {
+                MediaController.getInstance().pauseMessage(activeCloudAudioMo);
+            } catch (Exception ignored) {
+            }
+            activeCloudAudioMo = null;
+        }
         if (activeMediaPlayer != null) {
             try {
                 if (activeMediaPlayer.isPlaying()) activeMediaPlayer.stop();
@@ -2018,22 +2456,71 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
         activeAudioLoading = false;
     }
 
+    private void updateDockedAudioProgressUi() {
+        if (dockedAudioSeekBar == null || dockedAudioTimeLabel == null || audioUserSeeking) {
+            return;
+        }
+        if (activeCloudAudioMo != null) {
+            MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+            if (playing != null && playing.getId() == activeCloudAudioMo.getId()) {
+                int progress = Math.max(0, Math.min(1000, Math.round(playing.audioProgress * 1000f)));
+                dockedAudioSeekBar.setProgress(progress);
+                int curSec = Math.max(0, playing.audioProgressSec);
+                int totalSec = Math.max(0, (int) Math.round(playing.getDuration()));
+                dockedAudioTimeLabel.setText(formatSec(curSec) + " / " + formatSec(totalSec));
+                activeAudioPlaying = !MediaController.getInstance().isMessagePaused();
+            }
+        } else if (activeMediaPlayer != null && !activeAudioLoading) {
+            try {
+                int pos = Math.max(0, activeMediaPlayer.getCurrentPosition());
+                int dur = Math.max(0, activeMediaPlayer.getDuration());
+                if (dur > 0) {
+                    dockedAudioSeekBar.setProgress(Math.min(1000, (pos * 1000) / dur));
+                    dockedAudioTimeLabel.setText(formatSec(pos / 1000) + " / " + formatSec(dur / 1000));
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (dockedAudioPlayBtn != null) {
+            dockedAudioPlayBtn.setText(activeAudioPlaying ? "⏸" : "▶");
+        }
+        if (dockedAudioSubLabel != null && activeAudioTrack != null) {
+            dockedAudioSubLabel.setText(activeAudioLoading
+                    ? "Buffering..."
+                    : (activeAudioPlaying ? "Playing • " : "Paused • ") + activeAudioTrack.folderName);
+        }
+    }
+
+    private static String formatSec(int totalSec) {
+        int mins = totalSec / 60;
+        int secs = totalSec % 60;
+        return String.format(Locale.US, "%d:%02d", mins, secs);
+    }
+
     private void renderDockedAudioBar(Context context) {
         if (dockedAudioBar == null) return;
         dockedAudioBar.removeAllViews();
+        dockedAudioSeekBar = null;
+        dockedAudioTimeLabel = null;
+        dockedAudioPlayBtn = null;
+        dockedAudioSubLabel = null;
         if (activeAudioTrack == null) {
             dockedAudioBar.setVisibility(View.GONE);
             return;
         }
         Palette p = pal();
         dockedAudioBar.setVisibility(View.VISIBLE);
-        dockedAudioBar.setBackgroundColor(p.surface);
-        dockedAudioBar.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
+        dockedAudioBar.setOrientation(LinearLayout.VERTICAL);
+        dockedAudioBar.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(6));
 
         GradientDrawable topStroke = new GradientDrawable();
         topStroke.setColor(p.surface);
         topStroke.setStroke(AndroidUtilities.dp(1), p.border);
         dockedAudioBar.setBackground(topStroke);
+
+        LinearLayout topRow = new LinearLayout(context);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView art = new TextView(context);
         art.setText("♫");
@@ -2046,7 +2533,7 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
         art.setBackground(artBg);
         LinearLayout.LayoutParams aLp = LayoutHelper.createLinear(34, 34);
         aLp.rightMargin = AndroidUtilities.dp(10);
-        dockedAudioBar.addView(art, aLp);
+        topRow.addView(art, aLp);
 
         LinearLayout info = new LinearLayout(context);
         info.setOrientation(LinearLayout.VERTICAL);
@@ -2059,27 +2546,29 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
         title.setEllipsize(TextUtils.TruncateAt.END);
         info.addView(title);
 
-        TextView sub = new TextView(context);
-        sub.setText(activeAudioLoading ? "Buffering..." : (activeAudioPlaying ? "Playing • " : "Paused • ") + activeAudioTrack.folderName);
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-        sub.setTextColor(p.textSub);
-        sub.setSingleLine(true);
-        info.addView(sub);
-        dockedAudioBar.addView(info, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f));
+        dockedAudioSubLabel = new TextView(context);
+        dockedAudioSubLabel.setText(activeAudioLoading
+                ? "Buffering..."
+                : (activeAudioPlaying ? "Playing • " : "Paused • ") + activeAudioTrack.folderName);
+        dockedAudioSubLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+        dockedAudioSubLabel.setTextColor(p.textSub);
+        dockedAudioSubLabel.setSingleLine(true);
+        info.addView(dockedAudioSubLabel);
+        topRow.addView(info, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f));
 
-        TextView playBtn = new TextView(context);
-        playBtn.setText(activeAudioPlaying ? "⏸" : "▶");
-        playBtn.setGravity(Gravity.CENTER);
-        playBtn.setTextColor(p.accentOnPrimary);
-        playBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        dockedAudioPlayBtn = new TextView(context);
+        dockedAudioPlayBtn.setText(activeAudioPlaying ? "⏸" : "▶");
+        dockedAudioPlayBtn.setGravity(Gravity.CENTER);
+        dockedAudioPlayBtn.setTextColor(p.accentOnPrimary);
+        dockedAudioPlayBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         GradientDrawable pbBg = new GradientDrawable();
         pbBg.setShape(GradientDrawable.OVAL);
         pbBg.setColor(p.accent);
-        playBtn.setBackground(pbBg);
-        playBtn.setOnClickListener(v -> playAudioDirect(context, activeAudioTrack));
+        dockedAudioPlayBtn.setBackground(pbBg);
+        dockedAudioPlayBtn.setOnClickListener(v -> playAudioDirect(context, activeAudioTrack));
         LinearLayout.LayoutParams pbLp = LayoutHelper.createLinear(34, 34);
         pbLp.rightMargin = AndroidUtilities.dp(8);
-        dockedAudioBar.addView(playBtn, pbLp);
+        topRow.addView(dockedAudioPlayBtn, pbLp);
 
         TextView closeBtn = new TextView(context);
         closeBtn.setText("✕");
@@ -2093,7 +2582,51 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
             renderDockedAudioBar(context);
             if (activeTab == TAB_AUDIOS) renderTabContent(TAB_AUDIOS);
         });
-        dockedAudioBar.addView(closeBtn);
+        topRow.addView(closeBtn);
+        dockedAudioBar.addView(topRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        LinearLayout seekRow = new LinearLayout(context);
+        seekRow.setOrientation(LinearLayout.HORIZONTAL);
+        seekRow.setGravity(Gravity.CENTER_VERTICAL);
+        seekRow.setPadding(0, AndroidUtilities.dp(4), 0, 0);
+
+        dockedAudioSeekBar = new SeekBar(context);
+        dockedAudioSeekBar.setMax(1000);
+        dockedAudioSeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {}
+
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {
+                audioUserSeeking = true;
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {
+                audioUserSeeking = false;
+                float frac = bar.getProgress() / 1000f;
+                if (activeCloudAudioMo != null) {
+                    MediaController.getInstance().seekToProgress(activeCloudAudioMo, frac);
+                } else if (activeMediaPlayer != null) {
+                    try {
+                        int dur = activeMediaPlayer.getDuration();
+                        if (dur > 0) activeMediaPlayer.seekTo(Math.round(dur * frac));
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        });
+        seekRow.addView(dockedAudioSeekBar, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f));
+
+        dockedAudioTimeLabel = new TextView(context);
+        dockedAudioTimeLabel.setText("0:00 / 0:00");
+        dockedAudioTimeLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10);
+        dockedAudioTimeLabel.setTextColor(p.textSub);
+        dockedAudioTimeLabel.setPadding(AndroidUtilities.dp(6), 0, 0, 0);
+        seekRow.addView(dockedAudioTimeLabel);
+        dockedAudioBar.addView(seekRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        updateDockedAudioProgressUi();
     }
 
     // -------------------------------------------------------------------------
@@ -2522,6 +3055,7 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
     // Overlays Router: Photo Viewer, Drive File Screen, Account Sheet, Trash, Share
     // -------------------------------------------------------------------------
     private void renderOverlay() {
+        releaseActiveVideoPlayer();
         if (overlayLayer == null || getParentActivity() == null) return;
         overlayLayer.removeAllViews();
         if (overlayMode == OverlayMode.NONE) {
