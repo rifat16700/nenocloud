@@ -123,7 +123,8 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
         DRIVE_FILE,
         ACCOUNT_SHEET,
         TRASH,
-        SHARE
+        SHARE,
+        TRANSFERS
     }
 
     private static final class GalleryEntry {
@@ -403,6 +404,11 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
         selectTab(activeTab);
         renderDockedAudioBar(context);
         scanDeviceMediaAsync(context);
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (prefs.getBoolean(NanoCloudBackupService.PREF_AUTO_BACKUP_ENABLED, false)
+                && checkMediaPermissions(context)) {
+            NanoCloudBackupService.startAutoBackup(context, currentAccount);
+        }
         if (!initialSyncStarted) {
             initialSyncStarted = true;
             pullRemoteMaps(context, false);
@@ -3074,6 +3080,8 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
             renderTrashOverlay(context);
         } else if (overlayMode == OverlayMode.SHARE) {
             renderShareOverlay(context);
+        } else if (overlayMode == OverlayMode.TRANSFERS) {
+            renderTransfersOverlay(context);
         }
     }
 
@@ -3190,6 +3198,44 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
                 "Configure",
                 v -> requestIgnoreBatteryOptimization(context)));
 
+        boolean autoBackupOn = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(NanoCloudBackupService.PREF_AUTO_BACKUP_ENABLED, false);
+        boolean wifiOnly = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(NanoCloudBackupService.PREF_WIFI_ONLY, false);
+
+        sheet.addView(makeSheetActionRow(context, "Background Auto-Backup",
+                autoBackupOn ? "Running foreground MediaStore watcher" : "Manual backup only",
+                autoBackupOn ? "On ✓" : "Turn On",
+                v -> {
+                    if (autoBackupOn) {
+                        NanoCloudBackupService.stopAutoBackup(context);
+                    } else {
+                        if (!checkMediaPermissions(context)) {
+                            requestMediaPermissions();
+                            return;
+                        }
+                        NanoCloudBackupService.startAutoBackup(context, currentAccount);
+                    }
+                    renderOverlay();
+                }));
+
+        sheet.addView(makeSheetActionRow(context, "Wi-Fi Only Backup",
+                wifiOnly ? "Uploads wait for Wi-Fi connection" : "Uploads allowed on mobile data & Wi-Fi",
+                wifiOnly ? "On ✓" : "Off",
+                v -> {
+                    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                            .edit().putBoolean(NanoCloudBackupService.PREF_WIFI_ONLY, !wifiOnly).apply();
+                    renderOverlay();
+                }));
+
+        sheet.addView(makeSheetActionRow(context, "Transfers & Upload Queue",
+                NanoCloudBackupService.getSnapshot().size() + " recent job(s)",
+                "Open Queue",
+                v -> {
+                    overlayMode = OverlayMode.TRANSFERS;
+                    renderOverlay();
+                }));
+
         sheet.addView(makeSheetActionRow(context, "Trash (#deleted)",
                 "Recover soft-deleted cloud files",
                 "Open Trash",
@@ -3262,6 +3308,75 @@ public class NanoCloudHomeActivity extends BaseFragment implements NotificationC
         TextView btn = makeChipBtn(context, btnLabel, false, onAction);
         row.addView(btn);
         return row;
+    }
+
+    private void renderTransfersOverlay(Context context) {
+        Palette p = pal();
+        LinearLayout page = new LinearLayout(context);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(p.appBg);
+        page.setClickable(true);
+
+        int statusPx = AndroidUtilities.statusBarHeight > 0 ? AndroidUtilities.statusBarHeight : AndroidUtilities.dp(24);
+        page.addView(new View(context), new LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, statusPx));
+
+        LinearLayout top = new LinearLayout(context);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(10), AndroidUtilities.dp(14), AndroidUtilities.dp(10));
+        top.addView(makeChipBtn(context, "← Back", false, v -> {
+            overlayMode = OverlayMode.NONE;
+            renderOverlay();
+        }));
+        TextView t = makeSectionTitle(context, "  Transfers Queue");
+        t.setPadding(AndroidUtilities.dp(8), 0, 0, 0);
+        top.addView(t, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f));
+        top.addView(makeChipBtn(context, NanoCloudBackupService.isPaused() ? "Resume" : "Pause", false, v -> {
+            if (NanoCloudBackupService.isPaused()) NanoCloudBackupService.resumeQueue();
+            else NanoCloudBackupService.pauseQueue();
+            renderOverlay();
+        }));
+        page.addView(top);
+
+        LinearLayout actions = new LinearLayout(context);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14), AndroidUtilities.dp(10));
+        actions.addView(makeButton(context, "Scan & Back Up Now", true, v -> {
+            NanoCloudBackupService.triggerManualScan(context, currentAccount);
+            Toast.makeText(context, "Background scan started", Toast.LENGTH_SHORT).show();
+            renderOverlay();
+        }));
+        actions.addView(makeButton(context, "Clear Done", false, v -> {
+            NanoCloudBackupService.clearCompleted();
+            renderOverlay();
+        }));
+        actions.addView(makeButton(context, "Refresh", false, v -> renderOverlay()));
+        page.addView(actions);
+
+        ScrollView scroll = new ScrollView(context);
+        LinearLayout list = new LinearLayout(context);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(4), AndroidUtilities.dp(14), AndroidUtilities.dp(24));
+
+        List<NanoCloudBackupService.TransferItem> items = NanoCloudBackupService.getSnapshot();
+        if (items.isEmpty()) {
+            list.addView(makeEmptyNote(context,
+                    "No queued transfers yet. Enable Background Auto-Backup in Account settings or tap 'Scan & Back Up Now'."));
+        } else {
+            for (NanoCloudBackupService.TransferItem it : items) {
+                boolean done = "Uploaded".equals(it.status) || "Skipped (duplicate)".equals(it.status);
+                boolean failed = "Failed".equals(it.status);
+                String badge = done ? "✓" : (failed ? "!" : "↑");
+                int bgColor = done ? p.greenSoft : (failed ? p.redSoft : p.accentSoft);
+                int txtColor = done ? p.green : (failed ? p.red : p.accentText);
+                String sub = it.pillar + " • " + formatBytes(it.size) + " • " + it.status
+                        + (it.retries > 0 ? (" (retry " + it.retries + ")") : "");
+                list.addView(makeExplorerRow(context, badge, bgColor, txtColor, it.name, sub, null, null));
+            }
+        }
+        scroll.addView(list);
+        page.addView(scroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1.0f));
+        overlayLayer.addView(page, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
     }
 
     private void renderTrashOverlay(Context context) {

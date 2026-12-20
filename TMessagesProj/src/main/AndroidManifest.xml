@@ -540,6 +540,12 @@
             android:foregroundServiceType="dataSync"
         />
         <service
+            android:name="org.telegram.nanocloud.NanoCloudBackupService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+        />
+        <service
             android:name=".ImportingService"
             android:enabled="true"
             android:exported="true"
