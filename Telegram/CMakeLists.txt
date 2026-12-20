@@ -2964,6 +2964,8 @@ PRIVATE
     nanocloud/nanocloud_main_widget.h
     nanocloud/nanocloud_protocol.cpp
     nanocloud/nanocloud_protocol.h
+    nanocloud/nanocloud_webdav.cpp
+    nanocloud/nanocloud_webdav.h
     nanocloud/nanocloud_win_shell.cpp
     nanocloud/nanocloud_win_shell.h
     settings.cpp

@@ -9,6 +9,7 @@ Licensed under GNU GPL v3 or later. See LICENSE.
 #include "nanocloud/nanocloud_index_store.h"
 #include "nanocloud/nanocloud_protocol.h"
 
+#include <QtGui/QPixmap>
 #include <QtCore/QByteArray>
 #include <QtCore/QHash>
 #include <QtCore/QString>
@@ -105,6 +106,21 @@ public:
 		bool stripTags,
 		Fn<void(bool ok, const QString &info)> onDone);
 
+	// Phase 3: Native tdesktop media viewer, 3-tier DocumentMedia thumbnails, streaming audio & byte-range reader.
+	void openCloudMediaInNativeViewer(
+		qint64 msgId,
+		Fn<void(bool ok)> onDone = nullptr);
+	void playCloudAudioNatively(
+		qint64 msgId,
+		Fn<void(bool ok)> onDone = nullptr);
+	void pauseOrResumeNativeAudio();
+	[[nodiscard]] QPixmap cachedCloudThumbnail(qint64 msgId);
+	void readDocumentByteRange(
+		qint64 msgId,
+		qint64 offset,
+		int limit,
+		Fn<void(bool ok, const QByteArray &bytes)> onDone);
+
 private:
 	struct PendingDownload {
 		DocumentData *document = nullptr;
@@ -155,6 +171,9 @@ private:
 		PeerId targetPeerId,
 		bool stripTags,
 		Fn<void(bool ok, const QString &info)> onDone);
+	void resolveSavedMessageItem(
+		qint64 msgId,
+		Fn<void(HistoryItem *item)> onDone);
 
 	Window::SessionController *_controller = nullptr;
 	UploadConfirmedCallback _onUploadConfirmed;

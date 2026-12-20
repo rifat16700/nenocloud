@@ -8,8 +8,10 @@ Licensed under GNU GPL v3 or later. See LICENSE.
 #include "apiwrap.h"
 #include "base/random.h"
 #include "core/application.h"
+#include "data/data_audio_msg_id.h"
 #include "data/data_changes.h"
 #include "data/data_document.h"
+#include "data/data_document_media.h"
 #include "data/data_media_types.h"
 #include "data/data_session.h"
 #include "data/data_types.h"
@@ -18,10 +20,12 @@ Licensed under GNU GPL v3 or later. See LICENSE.
 #include "history/history_item.h"
 #include "main/main_account.h"
 #include "main/main_session.h"
+#include "media/player/media_player_instance.h"
 #include "mtproto/mtproto_response.h"
 #include "storage/localimageloader.h"
 #include "storage/storage_media_prepare.h"
 #include "ui/chat/attach/attach_prepare.h"
+#include "ui/image/image.h"
 #include "window/window_session_controller.h"
 
 #include "styles/style_boxes.h"
@@ -891,6 +895,188 @@ void Bridge::forwardMsgIdsToPeer(
 		}
 	}).fail([=](const MTP::Error &err) {
 		if (onDone) onDone(false, err.type());
+	}).send();
+}
+
+void Bridge::resolveSavedMessageItem(
+		qint64 msgId,
+		Fn<void(HistoryItem *item)> onDone) {
+	if (!_controller || msgId <= 0) {
+		if (onDone) onDone(nullptr);
+		return;
+	}
+	auto &session = _controller->session();
+	const auto selfPeerId = session.userPeerId();
+	if (auto *cachedItem = session.data().message(selfPeerId, MsgId(msgId))) {
+		if (cachedItem->media() && cachedItem->media()->document()) {
+			if (onDone) onDone(cachedItem);
+			return;
+		}
+	}
+	QVector<MTPInputMessage> ids;
+	ids.push_back(MTP_inputMessageID(MTP_int(int32(msgId))));
+	session.api().request(MTPmessages_GetMessages(
+		MTP_vector<MTPInputMessage>(std::move(ids))
+	)).done([=](const MTPmessages_Messages &result) {
+		auto items = ExtractHistoryItems(_controller->session().data(), result);
+		HistoryItem *found = nullptr;
+		for (auto *item : items) {
+			if (item && item->id.bare == msgId && item->media() && item->media()->document()) {
+				found = item;
+				break;
+			}
+		}
+		if (onDone) onDone(found);
+	}).fail([=](const MTP::Error &) {
+		if (onDone) onDone(nullptr);
+	}).send();
+}
+
+void Bridge::openCloudMediaInNativeViewer(
+		qint64 msgId,
+		Fn<void(bool ok)> onDone) {
+	if (!_controller) {
+		if (onDone) onDone(false);
+		return;
+	}
+	resolveSavedMessageItem(msgId, [=](HistoryItem *item) {
+		if (!item || !item->media() || !item->media()->document()) {
+			if (onDone) onDone(false);
+			return;
+		}
+		const auto doc = item->media()->document();
+		// Opens tdesktop's native hardware-accelerated Media::View::OverlayWidget + Media::Streaming::Document.
+		_controller->openDocument(
+			doc,
+			true,
+			Window::SessionController::MessageContext{ .id = item->fullId() });
+		if (onDone) onDone(true);
+	});
+}
+
+void Bridge::playCloudAudioNatively(
+		qint64 msgId,
+		Fn<void(bool ok)> onDone) {
+	resolveSavedMessageItem(msgId, [=](HistoryItem *item) {
+		if (!item || !item->media() || !item->media()->document()) {
+			if (onDone) onDone(false);
+			return;
+		}
+		const auto doc = item->media()->document();
+		Media::Player::instance()->play(AudioMsgId(doc, item->fullId()));
+		if (onDone) onDone(true);
+	});
+}
+
+void Bridge::pauseOrResumeNativeAudio() {
+	Media::Player::instance()->playPause(AudioMsgId::Type::Song);
+}
+
+QPixmap Bridge::cachedCloudThumbnail(qint64 msgId) {
+	if (!_controller || msgId <= 0) {
+		return QPixmap();
+	}
+	auto &session = _controller->session();
+	auto *item = session.data().message(session.userPeerId(), MsgId(msgId));
+	if (!item || !item->media() || !item->media()->document()) {
+		return QPixmap();
+	}
+	const auto doc = item->media()->document();
+	const auto media = doc->createMediaView();
+	if (!media) {
+		return QPixmap();
+	}
+	// Trigger async 3-tier fetch without blocking UI thread.
+	media->goodThumbnailWanted();
+	media->thumbnailWanted(item->fullId());
+
+	if (const auto *good = media->goodThumbnail()) {
+		const auto img = good->original();
+		if (!img.isNull()) return QPixmap::fromImage(img);
+	}
+	if (const auto *thumb = media->thumbnail()) {
+		const auto img = thumb->original();
+		if (!img.isNull()) return QPixmap::fromImage(img);
+	}
+	if (const auto *inl = media->thumbnailInline()) {
+		const auto img = inl->original();
+		if (!img.isNull()) return QPixmap::fromImage(img);
+	}
+	return QPixmap();
+}
+
+void Bridge::readDocumentByteRange(
+		qint64 msgId,
+		qint64 offset,
+		int limit,
+		Fn<void(bool ok, const QByteArray &bytes)> onDone) {
+	if (!_controller || msgId <= 0 || offset < 0 || limit <= 0) {
+		if (onDone) onDone(false, QByteArray());
+		return;
+	}
+	const int clampedLimit = std::min(limit, 1024 * 1024);
+	auto &session = _controller->session();
+	QVector<MTPInputMessage> ids;
+	ids.push_back(MTP_inputMessageID(MTP_int(int32(msgId))));
+	session.api().request(MTPmessages_GetMessages(
+		MTP_vector<MTPInputMessage>(std::move(ids))
+	)).done([=](const MTPmessages_Messages &result) {
+		uint64 docId = 0;
+		uint64 accessHash = 0;
+		QByteArray fileRef;
+		int32 dcId = 0;
+		bool found = false;
+
+		auto scanMsg = [&](const MTPMessage &m) {
+			if (found) return;
+			m.match([&](const MTPDmessage &d) {
+				if (d.vid().v != msgId || !d.vmedia()) return;
+				d.vmedia()->match([&](const MTPDmessageMediaDocument &md) {
+					if (!md.vdocument()) return;
+					md.vdocument()->match([&](const MTPDdocument &doc) {
+						docId = doc.vid().v;
+						accessHash = doc.vaccess_hash().v;
+						fileRef = doc.vfile_reference().v;
+						dcId = doc.vdc_id().v;
+						found = true;
+					}, [](const auto &) {});
+				}, [](const auto &) {});
+			}, [](const auto &) {});
+		};
+
+		result.match([&](const MTPDmessages_messages &d) {
+			for (const auto &m : d.vmessages().v) scanMsg(m);
+		}, [&](const MTPDmessages_messagesSlice &d) {
+			for (const auto &m : d.vmessages().v) scanMsg(m);
+		}, [&](const MTPDmessages_channelMessages &d) {
+			for (const auto &m : d.vmessages().v) scanMsg(m);
+		}, [](const auto &) {});
+
+		if (!found || dcId <= 0) {
+			if (onDone) onDone(false, QByteArray());
+			return;
+		}
+		const auto loc = MTP_inputDocumentFileLocation(
+			MTP_long(docId),
+			MTP_long(accessHash),
+			MTP_bytes(fileRef),
+			MTP_string());
+		_controller->session().api().request(MTPupload_GetFile(
+			MTP_flags(0),
+			loc,
+			MTP_long(offset),
+			MTP_int(clampedLimit)
+		)).done([=](const MTPupload_File &fileRes) {
+			fileRes.match([&](const MTPDupload_file &f) {
+				if (onDone) onDone(true, f.vbytes().v);
+			}, [&](const auto &) {
+				if (onDone) onDone(false, QByteArray());
+			});
+		}).fail([=](const MTP::Error &) {
+			if (onDone) onDone(false, QByteArray());
+		}).toDC(dcId).send();
+	}).fail([=](const MTP::Error &) {
+		if (onDone) onDone(false, QByteArray());
 	}).send();
 }
 

@@ -6,6 +6,7 @@ Licensed under GNU GPL v3 or later. See LICENSE.
 
 #include "nanocloud/nanocloud_bridge.h"
 #include "nanocloud/nanocloud_index_store.h"
+#include "nanocloud/nanocloud_webdav.h"
 #include "ui/rp_widget.h"
 
 #include <QtCore/QTimer>
@@ -46,6 +47,7 @@ public:
 	MainWidget(
 		QWidget *parent,
 		Window::SessionController *controller);
+	~MainWidget() override;
 
 	void setInnerFocus();
 	void openSettingsTab();
@@ -137,6 +139,8 @@ private:
 	void refreshRecycleBin();
 	void restoreSelectedRecycleItem(bool overwrite);
 	void saveVirtualDriveSettings();
+	void mountVirtualDriveNow();
+	void unmountVirtualDriveNow();
 	void syncAllMapsToCloud();
 	void toggleExplorerContextMenu();
 
@@ -148,6 +152,8 @@ private:
 	std::unique_ptr<IndexStore> _photosStore;
 	std::unique_ptr<IndexStore> _driveStore;
 	std::unique_ptr<IndexStore> _fullPcStore;
+	std::unique_ptr<WebDavServer> _webdav;
+	std::unique_ptr<VirtualDriveMounter> _mounter;
 	std::array<QTimer*, 3> _mapSyncTimers = { nullptr, nullptr, nullptr };
 
 	QFileSystemWatcher *_fsWatcher = nullptr;
@@ -225,6 +231,9 @@ private:
 	QLineEdit *_driveLabelEdit = nullptr;
 	QCheckBox *_diskCacheCheck = nullptr;
 	QLabel *_driveMountStatus = nullptr;
+	QPushButton *_mountDriveBtn = nullptr;
+	QPushButton *_unmountDriveBtn = nullptr;
+	QPushButton *_openDriveBtn = nullptr;
 
 	// Recycle Bin widgets
 	QListWidget *_recycleList = nullptr;

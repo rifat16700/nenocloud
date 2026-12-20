@@ -139,14 +139,27 @@ constexpr int kPageDriveFileScreen = 8;
 	return btn;
 }
 
-[[nodiscard]] QIcon BuildPhotoThumbnailIcon(const IndexNode &node, bool dark) {
+[[nodiscard]] QIcon BuildPhotoThumbnailIcon(
+		const IndexNode &node,
+		bool dark,
+		const QPixmap &cloudThumb = QPixmap()) {
 	const QSize thumbSize(164, 164);
 	QPixmap canvas(thumbSize);
 	canvas.fill(dark ? QColor(0x26, 0x28, 0x2C) : QColor(0xF1, 0xF5, 0xF9));
 
 	const bool isVideo = IsVideoFileName(node.path);
 	bool drewLocal = false;
-	if (!isVideo && !node.origPath.isEmpty() && QFileInfo::exists(node.origPath)) {
+	if (!cloudThumb.isNull()) {
+		const auto scaled = cloudThumb.scaled(
+			thumbSize,
+			Qt::KeepAspectRatioByExpanding,
+			Qt::SmoothTransformation);
+		const int x = qMax(0, (scaled.width() - thumbSize.width()) / 2);
+		const int y = qMax(0, (scaled.height() - thumbSize.height()) / 2);
+		QPainter p(&canvas);
+		p.drawPixmap(0, 0, scaled.copy(x, y, thumbSize.width(), thumbSize.height()));
+		drewLocal = true;
+	} else if (!isVideo && !node.origPath.isEmpty() && QFileInfo::exists(node.origPath)) {
 		QPixmap loaded(node.origPath);
 		if (!loaded.isNull()) {
 			const auto scaled = loaded.scaled(
@@ -222,6 +235,11 @@ MainWidget::MainWidget(
 	setupAutoSyncWatcher();
 	refreshAllViews();
 	QTimer::singleShot(1200, this, [=] { handleShellLaunchArguments(); });
+}
+
+MainWidget::~MainWidget() {
+	if (_mounter) _mounter->unmount();
+	if (_webdav) _webdav->stop();
 }
 
 IndexStore *MainWidget::storeFor(StoragePillar pillar) const {
@@ -711,10 +729,21 @@ void MainWidget::setupUi() {
 	abTxt->addWidget(_dockedAudioSub);
 	abLayout->addLayout(abTxt, 1);
 
-	auto *abOpenBtn = MakeButton(u"▶ Open in Player"_q, _dockedAudioBar, u"primary"_q);
+	auto *abPlayNativeBtn = MakeButton(u"▶ Play / Pause"_q, _dockedAudioBar, u"primary"_q);
+	auto *abOpenBtn = MakeButton(u"Open External"_q, _dockedAudioBar);
 	auto *abSaveBtn = MakeButton(u"Save"_q, _dockedAudioBar);
 	auto *abShareBtn = MakeButton(u"Share"_q, _dockedAudioBar);
 	auto *abCloseBtn = MakeButton(u"✕"_q, _dockedAudioBar);
+	connect(abPlayNativeBtn, &QPushButton::clicked, this, [=] {
+		if (!_hasActiveAudio) return;
+		if (_activeAudioNode.parts.size() == 1 && _activeAudioNode.parts.front().msgId > 0) {
+			_bridge.playCloudAudioNatively(_activeAudioNode.parts.front().msgId, [=](bool ok) {
+				if (!ok) openNodeWithDefaultOsApp(_activeAudioNode);
+			});
+		} else {
+			openNodeWithDefaultOsApp(_activeAudioNode);
+		}
+	});
 	connect(abOpenBtn, &QPushButton::clicked, this, [=] {
 		if (_hasActiveAudio) openNodeWithDefaultOsApp(_activeAudioNode);
 	});
@@ -725,9 +754,11 @@ void MainWidget::setupUi() {
 		if (_hasActiveAudio) openDualShareDialog(_activeAudioNode);
 	});
 	connect(abCloseBtn, &QPushButton::clicked, this, [=] {
+		_bridge.pauseOrResumeNativeAudio();
 		_hasActiveAudio = false;
 		refreshDockedAudioBar();
 	});
+	abLayout->addWidget(abPlayNativeBtn);
 	abLayout->addWidget(abOpenBtn);
 	abLayout->addWidget(abSaveBtn);
 	abLayout->addWidget(abShareBtn);
@@ -989,8 +1020,12 @@ void MainWidget::refreshPhotosList() {
 		_viewerNodes.push_back(node);
 
 		const auto dateStr = QDateTime::fromMSecsSinceEpoch(node.mtime).toString(u"MMM d, yyyy"_q);
+		QPixmap cloudThumb;
+		if (!node.parts.empty() && node.parts.front().msgId > 0) {
+			cloudThumb = _bridge.cachedCloudThumbnail(node.parts.front().msgId);
+		}
 		auto *item = new QListWidgetItem(
-			BuildPhotoThumbnailIcon(node, _darkTheme),
+			BuildPhotoThumbnailIcon(node, _darkTheme, cloudThumb),
 			u"%1\n%2 • %3"_q.arg(IndexStore::BaseOf(node.path), FormatBytes(node.size), dateStr));
 		item->setData(Qt::UserRole, node.path);
 		item->setData(Qt::UserRole + 1, u"media"_q);
@@ -1061,21 +1096,34 @@ QWidget *MainWidget::buildPhotoViewerPage() {
 	titleCol->addWidget(_viewerTitleLabel);
 	titleCol->addWidget(_viewerMetaLabel);
 
+	auto *streamNativeBtn = new QPushButton(u"▶ Stream Native"_q, page);
 	auto *infoBtn = new QPushButton(u"ⓘ Details"_q, page);
 	auto *shareBtn = new QPushButton(u"↗ Share"_q, page);
 	auto *openBtn = new QPushButton(u"Open with"_q, page);
 	auto *saveBtn = new QPushButton(u"Save"_q, page);
 	auto *trashBtn = new QPushButton(u"🗑 Trash"_q, page);
-	for (auto *b : { infoBtn, shareBtn, openBtn, saveBtn, trashBtn }) {
+	for (auto *b : { streamNativeBtn, infoBtn, shareBtn, openBtn, saveBtn, trashBtn }) {
 		b->setCursor(Qt::PointingHandCursor);
 		b->setStyleSheet(
 			"background: rgba(255,255,255,0.14); color: #FFF; border: none; "
 			"border-radius: 18px; padding: 7px 13px; font-weight: 600;");
 	}
-	saveBtn->setStyleSheet(
+	streamNativeBtn->setStyleSheet(
 		"background: #1A73E8; color: #FFF; border: none; "
 		"border-radius: 18px; padding: 7px 14px; font-weight: 700;");
 
+	connect(streamNativeBtn, &QPushButton::clicked, this, [=] {
+		if (_viewerIndex >= 0 && _viewerIndex < int(_viewerNodes.size())) {
+			const auto &n = _viewerNodes[_viewerIndex];
+			if (n.parts.size() == 1 && n.parts.front().msgId > 0) {
+				_bridge.openCloudMediaInNativeViewer(n.parts.front().msgId, [=](bool ok) {
+					if (!ok) openGalleryNodeWithOs(n);
+				});
+			} else {
+				openGalleryNodeWithOs(n);
+			}
+		}
+	});
 	connect(infoBtn, &QPushButton::clicked, this, [=] {
 		_viewerInfoOpen = !_viewerInfoOpen;
 		if (_viewerInfoPanel) _viewerInfoPanel->setVisible(_viewerInfoOpen);
@@ -1105,6 +1153,7 @@ QWidget *MainWidget::buildPhotoViewerPage() {
 	top->addWidget(backBtn);
 	top->addSpacing(8);
 	top->addLayout(titleCol, 1);
+	top->addWidget(streamNativeBtn);
 	top->addWidget(infoBtn);
 	top->addWidget(shareBtn);
 	top->addWidget(openBtn);
@@ -1145,6 +1194,21 @@ QWidget *MainWidget::buildPhotoViewerPage() {
 
 void MainWidget::openPhotoViewerAt(int index) {
 	if (index < 0 || index >= int(_viewerNodes.size())) return;
+	const auto &node = _viewerNodes[index];
+	// Single-part cloud videos open directly in tdesktop's native byte-range streaming viewer.
+	if (IsVideoFileName(node.path) && node.parts.size() == 1 && node.parts.front().msgId > 0) {
+		_bridge.openCloudMediaInNativeViewer(node.parts.front().msgId, [=](bool ok) {
+			if (!ok) {
+				_returnPageIndex = _activeNavIndex;
+				_viewerIndex = index;
+				if (_sidebar) _sidebar->setVisible(false);
+				if (_topHeader) _topHeader->setVisible(false);
+				if (_stack) _stack->setCurrentIndex(kPagePhotoViewer);
+				refreshPhotoViewer();
+			}
+		});
+		return;
+	}
 	_returnPageIndex = _activeNavIndex;
 	_viewerIndex = index;
 	_viewerInfoOpen = false;
@@ -2071,20 +2135,48 @@ QWidget *MainWidget::buildVirtualDrivePage() {
 	_driveLabelEdit = new QLineEdit(u"NanoCloud Drive"_q, card);
 	_diskCacheCheck = new QCheckBox(u"Stream chunks on demand (save local SSD)"_q, card);
 	_diskCacheCheck->setChecked(true);
-	auto *saveBtn = MakeButton(u"Save & Apply Drive Config"_q, card, u"primary"_q);
+	auto *btnRow = new QHBoxLayout();
+	auto *saveBtn = MakeButton(u"Save Config"_q, card);
+	_mountDriveBtn = MakeButton(u"Mount Drive Now"_q, card, u"primary"_q);
+	_unmountDriveBtn = MakeButton(u"Unmount"_q, card, u"danger"_q);
+	_unmountDriveBtn->setEnabled(false);
+	_openDriveBtn = MakeButton(u"Open in Explorer"_q, card, u"soft"_q);
+	_openDriveBtn->setEnabled(false);
+
 	connect(saveBtn, &QPushButton::clicked, this, [=] { saveVirtualDriveSettings(); });
+	connect(_mountDriveBtn, &QPushButton::clicked, this, [=] { mountVirtualDriveNow(); });
+	connect(_unmountDriveBtn, &QPushButton::clicked, this, [=] { unmountVirtualDriveNow(); });
+	connect(_openDriveBtn, &QPushButton::clicked, this, [=] {
+		const auto letter = (_mounter && _mounter->isMounted())
+			? _mounter->mountedLetter()
+			: _driveLetterCombo->currentText();
+		QDesktopServices::openUrl(QUrl::fromLocalFile(letter + u"/"_q));
+	});
+
+	btnRow->addWidget(_mountDriveBtn);
+	btnRow->addWidget(_unmountDriveBtn);
+	btnRow->addWidget(_openDriveBtn);
+	btnRow->addWidget(saveBtn);
+	btnRow->addStretch(1);
 
 	row->addWidget(new QLabel(u"Drive Letter:"_q, card));
 	row->addWidget(_driveLetterCombo);
 	row->addWidget(new QLabel(u"Volume Label:"_q, card));
 	row->addWidget(_driveLabelEdit, 1);
 
-	_driveMountStatus = new QLabel(u"Virtual Drive settings ready for WinFsp / Explorer integration."_q, card);
+	const bool hasWinFsp = VirtualDriveMounter::isWinFspInstalled();
+	const auto rcloneBin = VirtualDriveMounter::findRcloneBinary();
+	_driveMountStatus = new QLabel(
+		u"WinFsp: %1   •   rclone: %2\nLoopback WebDAV (HTTP 206 Range + 1 MiB moov cache) starts on Mount."_q
+			.arg(hasWinFsp ? u"Installed ✓"_q : u"Not found (using net use fallback)"_q)
+			.arg(!rcloneBin.isEmpty() ? u"Found ✓"_q : u"Not found (put rclone.exe next to app or in PATH)"_q),
+		card);
+	_driveMountStatus->setWordWrap(true);
 	_driveMountStatus->setProperty("ncMuted", true);
 
 	cLayout->addLayout(row);
 	cLayout->addWidget(_diskCacheCheck);
-	cLayout->addWidget(saveBtn, 0, Qt::AlignLeft);
+	cLayout->addLayout(btnRow);
 	cLayout->addWidget(_driveMountStatus);
 	layout->addWidget(card);
 	layout->addStretch(1);
@@ -2391,6 +2483,54 @@ void MainWidget::saveVirtualDriveSettings() {
 	}
 	_driveMountStatus->setText(u"Saved: %1 (%2)"_q
 		.arg(_driveLetterCombo->currentText(), _driveLabelEdit->text().trimmed()));
+}
+
+void MainWidget::mountVirtualDriveNow() {
+	saveVirtualDriveSettings();
+	const auto cacheDir = _bridge.nanoCloudDataDir() + u"/previas_cache"_q;
+	if (!_webdav) {
+		_webdav = std::make_unique<WebDavServer>(
+			&_bridge,
+			_photosStore.get(),
+			_driveStore.get(),
+			_fullPcStore.get(),
+			cacheDir,
+			this);
+	}
+	if (!_webdav->isRunning()) {
+		QString err;
+		if (!_webdav->start(&err)) {
+			_driveMountStatus->setText(u"Failed to start local WebDAV server: %1"_q.arg(err));
+			return;
+		}
+	}
+	if (!_mounter) {
+		_mounter = std::make_unique<VirtualDriveMounter>(this);
+	}
+	QString status;
+	const bool mounted = _mounter->mount(
+		_driveLetterCombo->currentText(),
+		_webdav->port(),
+		_webdav->bearerToken(),
+		_driveLabelEdit->text().trimmed(),
+		_diskCacheCheck->isChecked(),
+		_bridge.nanoCloudDataDir() + u"/vfs_cache"_q,
+		&status);
+	_driveMountStatus->setText(status);
+	_mountDriveBtn->setEnabled(!mounted);
+	_unmountDriveBtn->setEnabled(mounted);
+	_openDriveBtn->setEnabled(mounted);
+	_statusBanner->setText(status);
+}
+
+void MainWidget::unmountVirtualDriveNow() {
+	if (_mounter) _mounter->unmount();
+	if (_webdav) _webdav->stop();
+	_mountDriveBtn->setEnabled(true);
+	_unmountDriveBtn->setEnabled(false);
+	_openDriveBtn->setEnabled(false);
+	_driveMountStatus->setText(u"Drive unmounted and local WebDAV server stopped."_q);
+	_statusBanner->setText(u"Virtual Drive unmounted."_q);
 }
 
 void MainWidget::syncAllMapsToCloud() {
