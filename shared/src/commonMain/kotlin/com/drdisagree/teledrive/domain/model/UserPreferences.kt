@@ -8,6 +8,8 @@ data class UserPreferences(
     val instantBackupEnabled: Boolean = true,
     val startWithComputer: Boolean = true,
     val backupFolders: Set<String> = emptySet(),
+    val allDeviceBackup: Boolean = false,
+    val galleryNormalFoldersOnly: Boolean = true,
     val backupWifiOnly: Boolean = false,
     val downloadDirectory: String? = null,
     val keepFolderStructure: Boolean = true,

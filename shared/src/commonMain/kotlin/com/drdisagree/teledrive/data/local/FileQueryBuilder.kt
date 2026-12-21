@@ -187,6 +187,33 @@ object FileQueryBuilder {
             trees += folderTree("archived_folders", "isArchived")
             where.append(notUnder("archived_folders"))
         }
+        // Keep Photos timeline focused on native gallery folders while Files shows all backups.
+        if (spec.galleryNormalOnly && !spec.hiddenOnly && !spec.archivedOnly && !spec.showHidden) {
+            trees += "normal_gallery_folders(id) AS (" +
+                    "SELECT id FROM folders WHERE parentId IS NULL " +
+                    "AND LOWER(name) IN ('dcim', 'pictures', 'movies', 'camera', 'screenshots', 'photos', 'videos') " +
+                    "UNION " +
+                    "SELECT folders.id FROM folders " +
+                    "JOIN normal_gallery_folders ON folders.parentId = normal_gallery_folders.id " +
+                    "WHERE folders.name NOT LIKE '.%' " +
+                    "AND LOWER(folders.name) NOT LIKE '%whatsapp%' " +
+                    "AND LOWER(folders.name) NOT LIKE '%messenger%' " +
+                    "AND LOWER(folders.name) NOT LIKE '%telegram%' " +
+                    "AND LOWER(folders.name) NOT LIKE '%sticker%' " +
+                    "AND LOWER(folders.name) NOT LIKE '%status%' " +
+                    "AND LOWER(folders.name) NOT LIKE '%cache%' " +
+                    "AND LOWER(folders.name) NOT LIKE '%thumb%')"
+            where.append(
+                " AND (folderId IN (SELECT id FROM normal_gallery_folders) OR (folderId IS NULL AND name NOT LIKE '.%'))" +
+                    " AND name NOT LIKE '.%'" +
+                    " AND (localPath IS NULL OR (" +
+                    "LOWER(localPath) NOT LIKE '%/whatsapp/%' " +
+                    "AND LOWER(localPath) NOT LIKE '%/messenger/%' " +
+                    "AND LOWER(localPath) NOT LIKE '%/android/media/%' " +
+                    "AND LOWER(localPath) NOT LIKE '%/android/data/%' " +
+                    "AND LOWER(localPath) NOT LIKE '%/.%'))"
+            )
+        }
 
         return QueryFilters(trees, where.toString(), args)
     }

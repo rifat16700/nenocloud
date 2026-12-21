@@ -917,6 +917,10 @@
     <string name="backup_folder_subtitle">%1$s \u00b7 Tap to remove</string>
     <string name="backup_interval_with_sweep">%1$s \u00b7 catch-up sweep</string>
     <string name="backup_paused">Backup is paused</string>
+    <string name="settings_all_device_backup">All device backup</string>
+    <string name="settings_all_device_backup_summary">Back up all device folders including WhatsApp, Downloads, Documents, Audio, and hidden folders</string>
+    <string name="settings_gallery_normal_only">Show only normal gallery in Photos</string>
+    <string name="settings_gallery_normal_only_summary">Keep WhatsApp, Downloads, and hidden folders out of Photos; view them anytime in Files</string>
 
     <!-- Permissions -->
     <string name="permission_all_files_rationale">Needed to back up documents, downloads and SD card folders</string>

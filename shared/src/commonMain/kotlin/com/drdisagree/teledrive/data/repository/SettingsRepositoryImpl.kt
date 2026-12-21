@@ -83,6 +83,9 @@ class SettingsRepositoryImpl(
             startWithComputer = this[PreferenceKeys.START_WITH_COMPUTER]
                 ?: defaults.startWithComputer,
             backupFolders = this[PreferenceKeys.BACKUP_FOLDERS] ?: defaults.backupFolders,
+            allDeviceBackup = this[PreferenceKeys.ALL_DEVICE_BACKUP] ?: defaults.allDeviceBackup,
+            galleryNormalFoldersOnly = this[PreferenceKeys.GALLERY_NORMAL_FOLDERS_ONLY]
+                ?: defaults.galleryNormalFoldersOnly,
             backupWifiOnly = this[PreferenceKeys.BACKUP_WIFI_ONLY] ?: defaults.backupWifiOnly,
             downloadDirectory = this[PreferenceKeys.DOWNLOAD_DIRECTORY],
             keepFolderStructure = this[PreferenceKeys.KEEP_FOLDER_STRUCTURE]
@@ -230,6 +233,8 @@ class SettingsRepositoryImpl(
         this[PreferenceKeys.INSTANT_BACKUP_ENABLED] = prefs.instantBackupEnabled
         this[PreferenceKeys.START_WITH_COMPUTER] = prefs.startWithComputer
         this[PreferenceKeys.BACKUP_FOLDERS] = prefs.backupFolders
+        this[PreferenceKeys.ALL_DEVICE_BACKUP] = prefs.allDeviceBackup
+        this[PreferenceKeys.GALLERY_NORMAL_FOLDERS_ONLY] = prefs.galleryNormalFoldersOnly
         this[PreferenceKeys.BACKUP_WIFI_ONLY] = prefs.backupWifiOnly
         prefs.downloadDirectory?.let { this[PreferenceKeys.DOWNLOAD_DIRECTORY] = it }
             ?: remove(PreferenceKeys.DOWNLOAD_DIRECTORY)

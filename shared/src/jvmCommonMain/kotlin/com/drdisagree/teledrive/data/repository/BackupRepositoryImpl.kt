@@ -77,7 +77,10 @@ class BackupRepositoryImpl(
 
         val prefs = settingsRepository.preferences.first()
         val activeChatId = prefs.storageChatId
-        val folders = if (activeChatId != null) {
+        val rootPath = storagePaths.externalStorageRoot?.absolutePath
+        val folders = if (prefs.allDeviceBackup && rootPath != null) {
+            setOf(rootPath)
+        } else if (activeChatId != null) {
             channelRepository.backingUpFolders(activeChatId)
         } else {
             emptySet()
@@ -94,7 +97,9 @@ class BackupRepositoryImpl(
         backupDao.deleteOrphanedRecords()
         val exclusions = exclusionRepository.getEnabled()
         val maxSizeBytes = prefs.backupMaxFileSizeMb.toLong() * 1024 * 1024
-        val skipHidden = exclusions.any { it.type == ExclusionType.HIDDEN }
+        // All-device backup includes user hidden folders (shown in Files) while still skipping
+        // OS cache/app-data junk directories.
+        val skipHidden = !prefs.allDeviceBackup && exclusions.any { it.type == ExclusionType.HIDDEN }
         val candidates = mutableListOf<File>()
         var unreadable = 0
         for (folderPath in folders) {
@@ -106,7 +111,9 @@ class BackupRepositoryImpl(
                 continue
             }
             root.walkTopDown()
-                .onEnter { dir -> dir == root || !skipHidden || !isHiddenName(dir) }
+                .onEnter { dir ->
+                    dir == root || (!isSystemJunkDir(dir, root) && (!skipHidden || !isHiddenName(dir)))
+                }
                 .filter { it.isFile && it.length() > 0 }
                 .forEach { candidates.add(it) }
         }
@@ -359,7 +366,9 @@ class BackupRepositoryImpl(
 
     override suspend fun syncActiveSessionWithSelection() {
         val session = backupDao.activeSession() ?: return
-        val folders = settingsRepository.preferences.first().storageChatId
+        val prefs = settingsRepository.preferences.first()
+        if (prefs.allDeviceBackup) return
+        val folders = prefs.storageChatId
             ?.let { channelRepository.backingUpFolders(it) }
             .orEmpty()
         var dropped = 0
@@ -401,6 +410,29 @@ class BackupRepositoryImpl(
      * A marker like .nomedia says how a gallery indexes a folder, not whether its contents matter,
      * so only the item itself is hidden.
      */
+    /**
+     * Skips OS/app-private junk directories while keeping Android/media (where WhatsApp,
+     * Telegram, and Messenger media live on Android 11+).
+     */
+    private fun isSystemJunkDir(dir: File, scanRoot: File): Boolean {
+        if (dir.name.lowercase() in SYSTEM_JUNK_NAMES) return true
+        val base = (storagePaths.externalStorageRoot ?: scanRoot).absolutePath
+            .replace('\\', '/')
+            .trimEnd('/')
+        val current = dir.absolutePath.replace('\\', '/')
+        val relative = if (current.startsWith("$base/")) {
+            current.substring(base.length + 1).lowercase()
+        } else {
+            return false
+        }
+        return relative == "android/data" ||
+            relative.startsWith("android/data/") ||
+            relative == "android/obb" ||
+            relative.startsWith("android/obb/") ||
+            relative == "android/obj" ||
+            relative.startsWith("android/obj/")
+    }
+
     private fun isHiddenName(file: File): Boolean = file.name.startsWith('.')
 
     private fun storageUnreadable(): Boolean {
@@ -411,5 +443,17 @@ class BackupRepositoryImpl(
     companion object {
         private const val TAG = "BackupRepository"
         private const val ENQUEUE_BATCH = 500
+        private val SYSTEM_JUNK_NAMES = setOf(
+            ".thumbnails",
+            ".trash",
+            ".trashed",
+            ".cache",
+            "cache",
+            "lost+found",
+            ".android_secure",
+            "alarms",
+            "notifications",
+            "ringtones"
+        )
     }
 }

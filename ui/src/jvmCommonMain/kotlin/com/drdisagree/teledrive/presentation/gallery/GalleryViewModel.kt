@@ -118,7 +118,7 @@ class GalleryViewModel(
         tab,
         sort,
         settingsRepository.preferences
-    ) { currentTab, (field, direction), _ ->
+    ) { currentTab, (field, direction), prefs ->
         FileQuerySpec(
             folderId = albumFolderId,
             filterByFolder = isAlbumView && !favorites && collection == null,
@@ -138,7 +138,9 @@ class GalleryViewModel(
             showHidden = collection == CollectionType.HIDDEN,
             showArchived = collection == CollectionType.ARCHIVED,
             sortField = field,
-            sortDirection = direction
+            sortDirection = direction,
+            galleryNormalOnly = !isAlbumView && !favorites && collection == null &&
+                prefs.galleryNormalFoldersOnly
         )
     }.distinctUntilChanged()
 

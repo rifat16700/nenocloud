@@ -116,7 +116,9 @@ class SettingsViewModel(
             val previous = settingsRepository.preferences.first()
             settingsRepository.update(transform)
             val current = settingsRepository.preferences.first()
-            if (current.autoBackupEnabled && !previous.autoBackupEnabled) {
+            if ((current.autoBackupEnabled && !previous.autoBackupEnabled) ||
+                (current.allDeviceBackup && !previous.allDeviceBackup)
+            ) {
                 scanForNewBackupWork()
             }
             if (current.linkPreviews != previous.linkPreviews) {

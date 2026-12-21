@@ -144,6 +144,10 @@ import com.drdisagree.teledrive.resources.launcher_icon_labels
 import com.drdisagree.teledrive.resources.lock_timeout_labels
 import com.drdisagree.teledrive.resources.rebuild_indexed_files
 import com.drdisagree.teledrive.resources.settings_add_another_folder
+import com.drdisagree.teledrive.resources.settings_all_device_backup
+import com.drdisagree.teledrive.resources.settings_all_device_backup_summary
+import com.drdisagree.teledrive.resources.settings_gallery_normal_only
+import com.drdisagree.teledrive.resources.settings_gallery_normal_only_summary
 import com.drdisagree.teledrive.resources.settings_custom_app_name
 import com.drdisagree.teledrive.resources.settings_customize_nav
 import com.drdisagree.teledrive.resources.settings_color_style
@@ -706,7 +710,7 @@ private fun BackupSection(
     val backupFolders by viewModel.backupFolders.collectAsStateWithLifecycle()
     val pausedFolders by viewModel.pausedBackupFolders.collectAsStateWithLifecycle()
 
-    if (prefs.autoBackupEnabled && (backupFolders - pausedFolders).isEmpty()) {
+    if (prefs.autoBackupEnabled && !prefs.allDeviceBackup && (backupFolders - pausedFolders).isEmpty()) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.errorContainer,
@@ -728,6 +732,33 @@ private fun BackupSection(
     val standardPaths = standardFolders.map { it.path }.toSet()
     val customFolders = backupFolders.filterNot { it in standardPaths }
     SettingsGroup {
+        add {
+            SettingsSwitchRow(
+                icon = Icons.Outlined.Backup,
+                title = stringResource(Res.string.settings_all_device_backup),
+                subtitle = stringResource(Res.string.settings_all_device_backup_summary),
+                checked = prefs.allDeviceBackup,
+                onChange = { value ->
+                    viewModel.update {
+                        it.copy(
+                            allDeviceBackup = value,
+                            autoBackupEnabled = if (value) true else it.autoBackupEnabled
+                        )
+                    }
+                }
+            )
+        }
+        add {
+            SettingsSwitchRow(
+                icon = Icons.Outlined.HideImage,
+                title = stringResource(Res.string.settings_gallery_normal_only),
+                subtitle = stringResource(Res.string.settings_gallery_normal_only_summary),
+                checked = prefs.galleryNormalFoldersOnly,
+                onChange = { value ->
+                    viewModel.update { it.copy(galleryNormalFoldersOnly = value) }
+                }
+            )
+        }
         standardFolders.forEach { folder ->
             add {
                 SettingsSwitchRow(
