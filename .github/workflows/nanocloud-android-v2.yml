@@ -1,0 +1,43 @@
+name: NanoCloud Mobile v2 (thecloud)
+
+on:
+  push:
+    branches:
+      - android-v2
+  workflow_dispatch:
+
+concurrency:
+  group: nanocloud-android-v2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build arm64-v8a Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout android-v2
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build NanoCloud Mobile v2 APK (arm64-v8a)
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: bash ./gradlew :android:assembleDebug -Pabi=arm64-v8a --stacktrace
+
+      - name: Upload NanoCloud Mobile v2 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NanoCloud-Mobile-v2-arm64
+          path: android/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

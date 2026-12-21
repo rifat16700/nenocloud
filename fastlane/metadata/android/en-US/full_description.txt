@@ -1,0 +1,14 @@
+The Cloud unifies your private Telegram storage (TeleDrive) and your Google Photos library in one fast, private Android app.
+
+Explore Google Photos: browse timelines, search, open albums, favorites, archive and trash, and stream videos.
+Private Telegram storage: keep files, photos and videos in your own private Telegram channel.
+Back up to both: upload to Telegram and Google Photos in parallel, with a live status island and a transfer card.
+Copy between workspaces: move photos, videos or whole albums from Google Photos to TeleDrive, and the other way round.
+Multi-select: favorite, pin, archive, trash, restore, add to album, save to device or share many items at once.
+Video player: instant start, quality choice (Auto, 1080p, 720p, 360p, Original), gestures for brightness, volume and lock.
+Organized library: folder icons and colors, natural sorting, storage categories and more actions in search results.
+Liquid Glass design: blur and transparency sliders, Pure Black AMOLED theme, DPI and UI size sliders.
+Storage and cache tools: storage stats, cache size limit, clear cache, and automatic cleanup of old thumbnails.
+Privacy first: no ads, no analytics, no tracking. Your media goes only where you send it.
+
+The Cloud is open source (Apache-2.0) and runs on Android 10 and later.

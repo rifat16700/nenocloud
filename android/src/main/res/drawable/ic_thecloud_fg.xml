@@ -1,0 +1,37 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Minimalist sculptural cloud silhouette safely centered within adaptive icon zone -->
+    <path android:pathData="M35.5,69.5 L72.5,69.5 A11.5,11.5 0 0,0 74.2,46.7 A17.5,17.5 0 0,0 40.4,41.6 A13.5,13.5 0 0,0 35.5,69.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="72"
+                android:startX="54"
+                android:startY="30"
+                android:type="linear">
+                <item android:color="#FFFFFFFF" android:offset="0.0" />
+                <item android:color="#FFDCEAFF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp folded sky-blue prism sparkle accent nested cleanly inside the cloud -->
+    <path android:pathData="M54,43.5 C54.9,49.8 58.2,53.1 64.5,54 C58.2,54.9 54.9,58.2 54,64.5 C53.1,58.2 49.8,54.9 43.5,54 C49.8,53.1 53.1,49.8 54,43.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="64.5"
+                android:endY="64.5"
+                android:startX="43.5"
+                android:startY="43.5"
+                android:type="linear">
+                <item android:color="#FF2EA6FF" android:offset="0.0" />
+                <item android:color="#FF6CE0FF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

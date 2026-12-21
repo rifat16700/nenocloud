@@ -1,0 +1,1 @@
+Copy between Google Photos and TeleDrive in both directions, with per-file status, pause/resume, retry and background continuation. Duplicate detection skips files already in the destination. New "Keep copying until it finishes" setting. The live island now shows both legs of a copy, and an upload watchdog restarts stalled uploads.

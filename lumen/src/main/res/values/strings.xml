@@ -1,0 +1,421 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Scan & Folder Indexing Strings -->
+    <string name="toast_forbidden_folder">Android system directory cannot be selected for backup</string>
+    <string name="toast_all_files_permission_denied">All files access is required to back up folders outside media directories</string>
+    <string name="all_files_dialog_title">All Files Access Needed</string>
+    <string name="all_files_dialog_message">To scan and back up files in folders outside standard media directories (like Downloads), G-photos requires All Files Access permission.</string>
+    <string name="all_files_dialog_button">Grant Permission</string>
+    <string name="tag_subfolders">+ subfolders</string>
+    <string name="tag_media_photos">Photos</string>
+    <string name="tag_media_videos">Videos</string>
+    <string name="tag_media_mixed">Media</string>
+    <!-- Account Risk & Safety Strings -->
+    <!-- Circuit Breaker Cards & Toasts -->
+    <string name="breaker_sign_in_required_title">Sign-in Required</string>
+    <string name="breaker_sign_in_required_msg">Google is asking you to sign in again. Uploads are paused to protect your account.</string>
+    <string name="breaker_sign_in_required_button">Sign in again</string>
+    <string name="breaker_restricted_title">Account Restricted</string>
+    <string name="breaker_restricted_msg">Google has restricted this account. Uploads are stopped. Check your Google account directly; do not keep retrying.</string>
+    <string name="breaker_restricted_button">Remove account</string>
+    <string name="breaker_rate_limited_title">Rate Limited</string>
+    <string name="breaker_rate_limited_msg">Google asked G-photos to slow down. Rate limit expires in %1$s.</string>
+    <string name="remove_account_device_warning">Removing and re-adding an account signs in again, which registers another device on your Google account. Only do this if needed.</string>
+    <!-- Light Puns -->
+    <!-- Upload Moments -->
+    <!-- Empty State Variants -->
+    <!-- Seasonal Greetings -->
+    <string name="secure_storage_unavailable_warning">Secure storage is unavailable on this device. You will need to sign in again each time you open G-photos.</string>
+    <string name="pick_files_button">Pick Files</string>
+    <string name="pick_photos_button">Pick Media</string>
+    <!-- Navigation Tabs -->
+    <string name="nav_backup">Backup</string>
+    <string name="nav_folders">Folders</string>
+    <string name="nav_gallery">Gallery</string>
+    <string name="nav_accounts">Accounts</string>
+    <string name="nav_settings">Settings</string>
+    <!-- Brand Header & Splash -->
+    <!-- Backup Screen & Hero Card -->
+    <string name="btn_start_backup">Start Backup</string>
+    <string name="btn_cancel_backup">Cancel Backup</string>
+    <string name="btn_cancel_scan">Cancel Indexing</string>
+    <string name="btn_keep_going">Keep going</string>
+    <string name="dialog_cancel_backup_title">Cancel backup?</string>
+    <string name="dialog_cancel_backup_message">Uploads in progress will stop. Already completed uploads are kept.</string>
+    <string name="dialog_cancel_scan_title">Cancel indexing?</string>
+    <string name="dialog_cancel_scan_message">The current media scan will stop.</string>
+    <string name="dialog_cancel_album_sync_title">Cancel album sync?</string>
+    <string name="dialog_cancel_album_sync_message">The current album sync will stop.</string>
+    <string name="btn_pause_backup">Pause</string>
+    <string name="btn_resume_backup">Resume</string>
+    <string name="title_indexing_folders">Indexing Media Folders…</string>
+    <string name="title_offline">Offline</string>
+    <string name="subtitle_no_account">Sign in to a Google account to start backup</string>
+    <!-- Accounts Screen -->
+    <string name="accounts_title">Google Accounts</string>
+    <string name="accounts_subtitle">Manage linked accounts for photo uploads</string>
+    <string name="accounts_active_badge">Active</string>
+    <string name="accounts_btn_add">Add Account</string>
+    <string name="accounts_btn_remove">Remove Account</string>
+    <string name="accounts_btn_use">Use</string>
+    <!-- Folders Screen -->
+    <string name="folders_title">Backup Folders</string>
+    <string name="folders_subtitle">Choose which folders to back up automatically</string>
+    <string name="folders_btn_add">Add Folder</string>
+    <string name="folders_empty_title">No Folders Configured</string>
+    <string name="folders_empty_subtitle">Tap Add Folder to select directories with photos and videos to back up.</string>
+    <string name="folders_empty_account_title">No Folders for This Account</string>
+    <string name="folders_empty_account_subtitle">Add folders for this account in Device Folders, or reassign an existing folder.</string>
+    <string name="folders_status_enabled">Enabled</string>
+    <string name="folders_status_disabled">Disabled</string>
+    <string name="folders_btn_scan">Scan Device</string>
+    <!-- Settings Screen -->
+    <string name="settings_title">Settings</string>
+    <string name="pref_storage_saver_title">Storage Saver Quality</string>
+    <string name="pref_wifi_only_title">Back up over Wi-Fi only</string>
+    <string name="pref_wifi_only_desc">Avoid consuming mobile data for uploads</string>
+    <string name="pref_charging_only_title">Back up only while charging</string>
+    <string name="pref_charging_only_desc">Conserve battery by only uploading when connected to power</string>
+    <!-- About Screen -->
+    <!-- Onboarding Screen -->
+    <string name="onboarding_welcome_title">Welcome to G-photos</string>
+    <string name="onboarding_welcome_desc">Private, original-quality Google Photos backup for your photos and videos.</string>
+    <string name="onboarding_btn_get_started">Get Started</string>
+    <string name="onboarding_btn_finish">Start Using G-photos</string>
+    <string name="onboarding_permissions_title">Grant Permissions</string>
+    <!-- General Common -->
+    <string name="btn_save">Save</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_close">Close</string>
+    <string name="btn_delete">Delete</string>
+    <string name="btn_try_again">Try Again</string>
+    <string name="btn_continue">Continue</string>
+    <string name="btn_got_it">Got it</string>
+    <string name="btn_allow">Allow</string>
+
+    <!-- Additional Settings Strings -->
+    <string name="settings_subtitle">Upload preferences and app theme</string>
+    <string name="settings_network_speed_title">Network &amp; Upload Speed</string>
+    <string name="pref_storage_saver_sub_compressed">On · Slightly compressed (Pixel 2 profile)</string>
+    <string name="pref_storage_saver_sub_original">Off · Original resolution (Pixel 1 profile)</string>
+    <string name="pref_upload_notifs_title">Upload Notifications</string>
+    <string name="pref_upload_notifs_desc">Show upload progress in the notification shade</string>
+    <string name="pref_auto_backup_title">Back up new photos and videos</string>
+    <string name="pref_auto_backup_desc">Automatically back up new files in enabled folders</string>
+    <string name="pref_upload_threads_title">Parallel Upload Threads</string>
+    <string name="pref_upload_threads_desc">Upload multiple photos simultaneously</string>
+
+    <!-- Additional Accounts Strings -->
+    <string name="dialog_remove_account_desc">Are you sure you want to remove %1$s from G-photos?</string>
+    <string name="dialog_remove_account_affects">This will affect %1$d folders and %2$d albums attached to this account.</string>
+    <string name="accounts_other_title">Other Accounts (%1$d)</string>
+    <string name="accounts_btn_change_avatar">Change Avatar</string>
+    <string name="accounts_btn_rename_short">Rename</string>
+    <string name="toast_cannot_switch_uploading">Cannot switch accounts while uploading</string>
+    <string name="toast_cannot_remove_uploading">Cannot remove an account while uploading</string>
+
+    <!-- Additional Folders Strings -->
+    <string name="dialog_remove_folder_title">Remove backup folder?</string>
+    <string name="dialog_remove_folder_msg">G-photos will stop monitoring \'%1$s\'. Your local files will stay safe on your device.</string>
+    <string name="filter_all">All (%1$d)</string>
+    <string name="filter_unassigned">Unassigned (%1$d)</string>
+    <string name="folder_album_missing">%1$s (Missing in Google Photos)</string>
+    <string name="folder_unassigned_warning">Unassigned folder: Please choose an account</string>
+
+    <!-- Additional Backup Screen Strings -->
+    <string name="backup_recent_activity">Recent Activity (%1$d)</string>
+    <string name="btn_retry_failed_count">Retry Failed (%1$d)</string>
+    <string name="backup_queue_empty_title">Queue is empty</string>
+    <string name="backup_upload_in_progress_title">Upload in Progress</string>
+    <string name="backup_upload_in_progress_msg">You cannot switch accounts while a backup is actively uploading.\n\nFiles are currently streaming to %1$s.\n\nPlease wait for active uploads to finish or cancel the backup first.</string>
+    <string name="title_album_not_found">Album not found</string>
+    <string name="backup_idle_subtitle">Pick photos and videos to upload, or sync your folders.</string>
+    <string name="backup_queue_count">%1$d items in queue</string>
+    <string name="filter_uploading">Uploading (%1$d)</string>
+    <string name="filter_failed">Failed (%1$d)</string>
+    <string name="filter_done">Done (%1$d)</string>
+
+    <!-- Additional About Screen Strings -->
+
+    <!-- Albums Screen Strings -->
+    <string name="albums_title">Albums</string>
+
+    <!-- Dialog Components Strings -->
+    <string name="add_folder_dialog_title">Add Backup Folder</string>
+    <string name="add_folder_quick_presets">Quick Presets</string>
+    <string name="add_folder_folder_name">Folder Name</string>
+    <string name="edit_folder_dialog_title">Edit Backup Folder</string>
+    <string name="edit_folder_save_changes">Save Changes</string>
+    <string name="manual_upload_btn_start">Start Upload</string>
+
+    <!-- Onboarding Features -->
+    <string name="onboarding_feat_unlimited_title">Original Quality Uploads</string>
+    <string name="onboarding_feat_unlimited_desc">Back up full-resolution photos and videos directly to Google Photos, or switch to Storage Saver anytime.</string>
+    <string name="onboarding_feat_direct_title">Direct and Private</string>
+    <string name="onboarding_feat_direct_desc">Direct communication between your device and Google Photos. No telemetry or tracking.</string>
+    <string name="onboarding_feat_background_title">Background Backup</string>
+    <string name="onboarding_feat_background_desc">Smart background backup that respects your Wi-Fi and battery settings.</string>
+    <!-- Additional Backup and Status Strings -->
+    <string name="btn_sync_folders">Sync Folders</string>
+    <string name="btn_clear">Clear</string>
+    <string name="filter_no_items_match">No items match this filter</string>
+    <string name="account_no_selected">No Account Selected</string>
+    <string name="btn_connect">Connect</string>
+    <string name="backup_scan_files_found">%1$,d files found — %2$s</string>
+    <string name="backup_scanning_folders">Scanning enabled folders for photos &amp; videos…</string>
+    <string name="backup_paused_no_internet">Backup Paused · No Internet</string>
+    <string name="backup_status_uploading">Uploading…</string>
+    <string name="backup_status_ready">Backup Ready</string>
+    <string name="backup_offline_desc">An active internet connection is required to upload photos and videos to Google Photos. Uploads will resume automatically when connected.</string>
+    <string name="backup_missing_album_desc_uncompleted">The album \"%1$s\" in %2$s no longer exists in Google Photos. Uploads to it were stopped. Remove or replace it in Album Manager.</string>
+    <string name="backup_missing_album_desc_completed">Photos were saved to your main Google Photos timeline, but the target album \"%1$s\" in %2$s no longer exists in Google Photos. Remove or replace it in Album Manager.</string>
+    <string name="backup_paused_condition">Backup is paused (%1$s) and will resume automatically when ready.</string>
+    <string name="status_backed_up">Backed up</string>
+    <string name="status_already_in_photos">Already in Google Photos</string>
+    <string name="status_failed">Failed</string>
+    <string name="status_stopped">Stopped</string>
+    <string name="status_uploading_bytes">Uploading (%1$s / %2$s)</string>
+    <string name="status_hashing">Hashing…</string>
+    <string name="status_checking_library">Checking library…</string>
+    <string name="status_committing">Committing…</string>
+    <string name="status_queued">Queued</string>
+    <string name="accounts_active_fallback">your active account</string>
+    <string name="dialog_auth_error_title">Authentication Error</string>
+    <string name="dialog_remove_restricted_title">Remove Restricted Account</string>
+    <string name="dialog_remove_restricted_desc">This account has been restricted by Google. Removing it will clear the block in G-photos, but you must check the account\'s status directly with Google before trying to use it again.</string>
+    <string name="btn_remove">Remove</string>
+
+    <!-- Additional About Strings -->
+
+    <!-- Additional Albums Strings -->
+    <string name="albums_filter_all">All</string>
+    <string name="albums_choose_folder_custom">Choose from File Manager…</string>
+    <string name="albums_change_folder_custom">Change Selected Folder…</string>
+
+    <!-- Additional Manual Upload Strings -->
+    <string name="manual_upload_files_count">Upload Destination (%1$d %2$s)</string>
+    <string name="manual_upload_word_file">file</string>
+    <string name="manual_upload_word_files">files</string>
+    <string name="manual_upload_to_account_label">Upload to Account</string>
+    <string name="manual_upload_choose_destination">Choose where these selected files should be saved in Google Photos:</string>
+    <string name="manual_upload_no_account_toast">No Google account connected. Please sign in first.</string>
+    <string name="manual_upload_no_internet">No Internet</string>
+    <!-- Settings Specific Strings -->
+    <string name="pref_upload_threads_count">%1$d threads</string>
+    <string name="pref_background_activity_title">Allow Background Activity</string>
+    <string name="pref_background_activity_desc">Turn off battery optimization so backups keep running in the background</string>
+    <string name="status_allowed">Allowed</string>
+    <string name="nav_back">Back</string>
+    <string name="btn_add_folder">Add Folder</string>
+    <string name="edit_folder_include_subfolders">Include Subfolders</string>
+    <string name="edit_folder_include_subfolders_desc">Scan files in nested subfolders</string>
+    <string name="dialog_edit_display_name_title">Change Display Name</string>
+    <string name="dialog_edit_display_name_desc">Give this Google account a custom label for easy identification.</string>
+    <string name="accounts_display_name_label">Display Name</string>
+
+    <!-- Dialog & Component Strings -->
+
+    <string name="manual_upload_to_google_photos">Upload to Google Photos</string>
+    <string name="manual_upload_to_google_photos_account">Upload to Google Photos • %1$s</string>
+    <string name="manual_upload_no_internet_toast">No internet connection</string>
+    <string name="manual_upload_selected_files_label">Files to upload</string>
+    <string name="manual_upload_more_files">+%1$d more</string>
+    <string name="manual_upload_new_share_banner_title">New share request (%1$d %2$s)</string>
+    <string name="manual_upload_new_share_banner_hint">A different share arrived. Review before switching.</string>
+    <string name="manual_upload_btn_switch">Switch</string>
+    <string name="manual_upload_btn_ignore">Ignore</string>
+
+    <string name="account_add_dialog_title">Add Google Account</string>
+
+    <!-- Partial Media Access (Android 14+) -->
+    <string name="partial_media_access_title">Limited photo access</string>
+    <string name="partial_media_access_desc">Android only lets Lumen see photos you manually selected. Newly captured photos won\'t auto-back up until you allow full access.</string>
+    <string name="partial_media_access_btn_settings">Open App Settings</string>
+    <string name="partial_media_access_btn_all_files">All Files Access</string>
+    <string name="status_limited">Limited</string>
+    <string name="btn_fix">Fix</string>
+    <string name="account_risk_title">Heads up</string>
+    <string name="account_risk_body">Lumen is unofficial and may violate Google\'s Terms of Service. Google can restrict or disable an account, which can also lock you out of Gmail and Drive. Use an account you can afford to lose, and keep your original photos.</string>
+    <string name="account_risk_learn_more">Learn more</string>
+    <string name="account_risk_understand">I understand</string>
+    <string name="account_risk_acknowledged">Account safety acknowledged · View details</string>
+    <string name="account_safety_title">Account Safety &amp; Disclosures</string>
+    <string name="account_safety_subtitle">Important disclosures regarding Google account restrictions</string>
+    <string name="account_safety_point_1">Lumen is unofficial and is not affiliated with Google. It uploads to Google Photos in a way Google did not design for third-party apps.</string>
+    <string name="account_safety_point_2">This may violate Google\'s Terms of Service. Google can sign you out, restrict, or disable an account at any time, and this has happened to users of similar tools.</string>
+    <string name="account_safety_point_3">A disabled Google account can also lock you out of Gmail, Drive, and everything else tied to it.</string>
+    <string name="account_safety_point_4">Use an account you can afford to lose access to. Avoid your main email, or accounts used for work, school or banking.</string>
+    <string name="account_safety_point_5">Do not treat Google Photos as your only copy. Keep your original photos, especially if you enable \"Delete photos from phone after backup\" in Settings.</string>
+    <string name="account_safety_point_6">If Google signs you out or asks you to verify your account, stop and do not keep retrying. Lumen will pause uploads for you.</string>
+    <string name="account_safety_point_7">Each sign-in registers a device on your Google account. Avoid signing in and out repeatedly.</string>
+    <string name="account_paste_credential_hint">Paste a full G-photos credential string (androidId=...&amp;Token=...).</string>
+    <string name="account_paste_token_hint">Enter the oauth_token cookie obtained from Google Embedded Setup.</string>
+    <string name="account_field_credential">Credential string</string>
+    <string name="account_field_oauth">OAuth Token</string>
+    <string name="account_switch_to_oauth">Switch to OAuth Token</string>
+    <string name="account_switch_to_credential">Switch to Credential String</string>
+    <string name="account_btn_connect">Connect</string>
+    <string name="auth_error_title">Authentication Error</string>
+    <string name="divider_or">OR</string>
+
+    <string name="upload_paused">Upload Paused</string>
+    <string name="upload_paused_generic">Uploads are paused.</string>
+
+    <string name="album_choice_none">No album</string>
+    <string name="album_choice_none_sub">Save to main Google Photos timeline</string>
+    <string name="album_choice_folder">Named after folder (%1$s)</string>
+    <string name="album_choice_folder_generic">Named after the folder</string>
+    <string name="album_choice_folder_sub">Album name: \'%1$s\'. Adds to an existing album if one has the same name.</string>
+    <string name="album_choice_folder_sub_generic">Adds to an existing album if one has the same name.</string>
+    <string name="album_choice_month">By month (%1$s)</string>
+    <string name="album_choice_month_generic">By month</string>
+    <string name="album_choice_month_sub">Album name: \'Uploads %1$s\'</string>
+    <string name="album_row_prefix">Album  ·  %1$s</string>
+    <string name="album_desc_select">Select album</string>
+    <string name="album_sheet_dest_title">Select Album Destination</string>
+
+    <string name="google_signin_title">Sign in with Google</string>
+    <string name="google_signin_connecting">Connecting to Google…</string>
+    <string name="google_signin_subtitle">Sign in to grant backup permission for Google Photos</string>
+
+    <string name="onboarding_btn_configure_brand">Configure %1$s Settings</string>
+    <string name="onboarding_btn_view_brand_guide">View Manufacturer Background Guide</string>
+    <string name="onboarding_switch_or_add_account">Switch or Add Another Account</string>
+
+    <string name="notif_backup_title">G-photos Backup</string>
+    <string name="notif_init">Initializing upload service…</string>
+    <string name="notif_paused">Paused: %1$s</string>
+    <string name="notif_paused_chip">Paused</string>
+    <string name="notif_uploading">Uploading %1$s</string>
+    <string name="notif_checking_file">Checking file…</string>
+    <string name="notif_checking_duplicates">Checking Google Photos for duplicates…</string>
+    <string name="notif_upload_progress">%1$s of %2$s • %3$d%%</string>
+    <string name="notif_saving">Saving to Google Photos…</string>
+    <string name="notif_preparing">Preparing…</string>
+    <string name="notif_channel_name">G-photos Upload Service</string>
+    <string name="notif_channel_desc">Shows live upload progress for photos and videos</string>
+
+    <string name="btn_sign_in_google">Sign In with Google</string>
+    <string name="btn_paste_token_manual">Paste Token or Credential Manually</string>
+
+    <!-- Device Folders Browser Strings -->
+    <string name="device_folders_title">Device Folders</string>
+    <string name="device_folders_subtitle">Pick folders to back up</string>
+    <string name="device_folders_btn_custom">Custom</string>
+    <string name="device_folders_search_placeholder">Search folders…</string>
+    <string name="device_folders_scanning">Scanning device media folders…</string>
+    <string name="device_folders_empty">No media folders found on this device.</string>
+    <string name="device_folders_no_matches">No folders match \"%1$s\"</string>
+    <string name="device_folders_items_count">%1$,d items</string>
+    <string name="device_folders_permission_title">Media Access Required</string>
+    <string name="device_folders_permission_desc">Allow G-photos to read your photos and videos so it can discover folders on your device.</string>
+    <string name="device_folders_permission_btn">Allow Media Access</string>
+    <string name="device_folders_sort_recent">Recent</string>
+    <string name="device_folders_sort_most">Most items</string>
+    <string name="device_folders_album_none">No album</string>
+    <string name="device_folders_summary_enabled">%1$d of %2$d folders enabled</string>
+
+    <!-- Album Sync Strings -->
+    <string name="btn_sync_albums">Sync Albums</string>
+    <string name="btn_sync_to_album_now">Sync existing photos to album</string>
+    <string name="toast_album_sync_offline">Connect to the internet to sync albums</string>
+    <string name="toast_album_sync_none">Assign an album to at least one enabled folder first</string>
+    <string name="album_sync_in_progress">Syncing \"%1$s\"…</string>
+    <string name="album_sync_progress_detail">%1$,d / %2$,d checked • %3$,d added</string>
+    <string name="album_sync_preparing">Scanning folder files…</string>
+    <string name="album_sync_done_title">Album sync finished</string>
+    <string name="album_sync_done_all_synced">%1$,d backed-up items added to album.</string>
+    <string name="album_sync_done_with_pending">%1$,d backed-up items added to album. %2$,d not uploaded yet. Use Start Backup to upload them.</string>
+    <string name="album_sync_done_only_pending">No backed-up items found yet. %1$,d local items aren\'t uploaded yet. Use Start Backup to upload them.</string>
+    <string name="album_sync_done_nothing">No local photos or videos found to sync.</string>
+    <string name="pref_auto_sync_albums_title">Sync existing photos to albums</string>
+    <string name="pref_auto_sync_albums_desc">Automatically add already-backed-up photos when you assign an album to a folder</string>
+    <string name="settings_action_sync">Sync</string>
+    <string name="settings_action_syncing">Syncing…</string>
+
+    <!-- Custom Folder, Onboarding, OEM Guide & Account Strings -->
+    <string name="add_folder_custom_header">Custom Folder</string>
+    <string name="add_folder_selected_path">Selected Path</string>
+    <string name="add_folder_hint_name">e.g. Vacation Photos</string>
+    <string name="add_folder_internal_storage">Internal Storage</string>
+    <string name="add_folder_fallback_name">Folder</string>
+    <string name="folders_edit_desc">Edit folder</string>
+
+    <string name="onboarding_btn_set_account_later">Set Up Account Later</string>
+    <string name="onboarding_privacy_title">Account Safety &amp; Privacy</string>
+    <string name="onboarding_privacy_desc_short">G-photos never sees or stores your password. It uses an OAuth token that only permits uploading media directly to Google Photos.</string>
+    <string name="onboarding_privacy_desc">G-photos never sees or stores your password and has no access to your Google Account. It uses an OAuth token that only permits uploading media directly to Google Photos (photos.googleapis.com).</string>
+    <string name="onboarding_permissions_setup_desc">To discover Device Folders and run backups in the background, G-photos needs a few standard permissions.</string>
+    <string name="onboarding_perm_media_title">Photos &amp; Videos</string>
+    <string name="onboarding_perm_notifs_title">Notifications</string>
+    <string name="onboarding_brand_setup_title">%1$s Background Setup</string>
+    <string name="onboarding_oem_xiaomi">Xiaomi / HyperOS requires enabling \'Autostart\' and setting Battery saver to \'No restrictions\' in App Info so backups can run in the background.</string>
+    <string name="onboarding_oem_samsung">Samsung (One UI) requires setting Battery to \'Unrestricted\' and adding G-photos to \'Never sleeping apps\' in Device Care.</string>
+    <string name="onboarding_oem_coloros">Oppo / Realme / OnePlus (ColorOS) requires enabling \'Allow auto-launch\' &amp; \'Allow background activity\' in Battery usage.</string>
+    <string name="onboarding_oem_magicos">Honor (MagicOS) requires setting App Launch to \'Manage manually\' and enabling \'Auto-launch\' and \'Run in background\'.</string>
+    <string name="onboarding_oem_originos">Vivo / iQOO (Origin OS) requires turning on \'Autostart\' and \'High background power consumption\' for G-photos.</string>
+    <string name="onboarding_oem_aosp">Google Pixel / AOSP runs background backups reliably once Allow Background Activity is enabled above.</string>
+    <string name="onboarding_account_google_title">Connect Google Account</string>
+    <string name="onboarding_account_desc">Sign in to the Google account where your backed up photos and videos will be stored.</string>
+    <string name="onboarding_status_ready">Ready</string>
+    <string name="onboarding_folders_hint">You can browse Device Folders, add Custom folders, or link Google Photos albums anytime in the Folders tab.</string>
+    <string name="onboarding_prefs_title">Settings &amp; Accent Palette</string>
+    <string name="onboarding_prefs_desc">Set your upload preferences and pick an Accent Palette.</string>
+    <string name="onboarding_done_title">You\'re all set</string>
+    <string name="onboarding_done_desc">G-photos is ready to back up your photos and videos.</string>
+    <string name="onboarding_done_feat_quality_title">Original Quality Ready</string>
+    <string name="onboarding_done_feat_quality_desc">Full-resolution uploads to Google Photos, with Storage Saver always available in Settings.</string>
+    <string name="onboarding_done_feat_auto_title">Automatic Backup Ready</string>
+    <string name="onboarding_done_feat_auto_desc">Your enabled folders are watched and will automatically back up new photos and videos in the background.</string>
+    <string name="onboarding_done_feat_direct_title">Direct &amp; Private</string>
+    <string name="onboarding_done_feat_direct_desc">All media is uploaded directly from your device to Google Photos.</string>
+
+    <string name="accounts_no_other_connected">No other accounts connected</string>
+    <string name="accounts_upload_active_switch_msg">You cannot switch accounts while an upload is currently running.\n\nFiles are actively streaming to %1$s.\n\nPlease wait for the current upload batch to complete or cancel the backup first.</string>
+    <string name="accounts_upload_active_remove_msg">You cannot remove an account while an upload is currently running.\n\nFiles are actively streaming to %1$s.\n\nPlease wait for the current upload batch to complete or cancel the backup first.</string>
+    <string name="dialog_edit_display_name_hint">e.g. Personal or Work</string>
+
+    <!-- Pause/Resume, Notification Actions & Per-Item Retry -->
+    <string name="backup_paused_title">Backup Paused</string>
+    <string name="backup_paused_subtitle">%1$d items remaining in queue</string>
+    <string name="notif_action_pause">Pause</string>
+    <string name="notif_action_cancel">Cancel</string>
+    <string name="notif_backup_chip">Backup</string>
+    <string name="queue_item_tap_to_retry">Tap to retry</string>
+
+    <!-- Per-Folder Delete After Backup -->
+    <string name="folder_delete_after_backup_title">Delete after backup</string>
+    <string name="folder_delete_after_backup_desc">Remove local files from this folder once uploaded</string>
+    <string name="folder_delete_after_backup_badge">Auto-delete</string>
+
+    <!-- Quick Settings Tile & App Shortcuts -->
+
+    <!-- Extracted Remaining Strings -->
+    <string name="completion_default_title">All Backed Up!</string>
+    <string name="completion_cd_complete">Complete</string>
+    <string name="completion_summary_both">%1$d uploaded, %2$d already in Google Photos</string>
+    <string name="completion_summary_uploaded_one">1 item uploaded to Google Photos</string>
+    <string name="completion_summary_uploaded">%1$d items uploaded to Google Photos</string>
+    <string name="completion_summary_skipped_one">Already in Google Photos</string>
+    <string name="completion_summary_skipped">All %1$d items are already in Google Photos</string>
+    <string name="completion_summary_default">Everything is up to date in Google Photos</string>
+    <string name="empty_state_default_subtitle">Choose photos &amp; videos or tap Sync Folders to start backup</string>
+    <string name="condition_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="condition_waiting_charger">Waiting for charger</string>
+    <string name="backup_offline_toast">You\'re offline. Connect to the internet to back up.</string>
+    <string name="backup_pick_failed_toast">Couldn\'t read the selected items (%1$s). Please pick them again.</string>
+    <string name="backup_pick_unsupported_toast">Only photos and videos can be backed up to Google Photos.</string>
+    <string name="backup_eta_seconds">~%1$ds left</string>
+    <string name="backup_eta_minutes">~%1$dm %2$ds left</string>
+    <string name="backup_eta_hours">~%1$dh %2$dm left</string>
+    <string name="backup_sign_in_prompt">Sign in to %1$s to restore access and resume uploads.</string>
+    <string name="backup_target_album_fallback">target album</string>
+    <string name="account_block_few_seconds">a few seconds</string>
+    <string name="account_block_minutes_seconds">%1$dm %2$ds</string>
+    <string name="account_block_seconds">%1$ds</string>
+    <string name="cd_change_avatar">Change profile picture</string>
+    <string name="cd_remove_account">Remove account</string>
+
+    <!-- What's New -->
+</resources>
+

@@ -1,0 +1,1 @@
+Maintenance release for distribution: F-Droid-ready builds (release APKs no longer require the upstream signing key) and refreshed store listing metadata. No functional changes.
