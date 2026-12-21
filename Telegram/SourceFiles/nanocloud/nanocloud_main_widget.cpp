@@ -2434,7 +2434,7 @@ void MainWidget::syncDeletedStateCaption(
 	for (int i = 0; i < int(node.parts.size()); ++i) {
 		const auto &part = node.parts[i];
 		if (part.msgId <= 0) continue;
-		const auto caption = BuildCaption(
+		const auto caption = BuildFileCaption(
 			node.deviceId, node.serial, node.category, node.mtime, orig, drivePath,
 			node.parts.size() > 1 ? (i + 1) : 0,
 			node.parts.size() > 1 ? int(node.parts.size()) : 0,
