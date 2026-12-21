@@ -174,10 +174,63 @@ class TelegramStorage {
     try { await this.client.invoke(new Api.auth.LogOut()); } catch {}
   }
 
-  // ---------- NanoCloud Saved Messages Primary Storage (Zero Extra Channels) ----------
-  async ensureChannel() {
-    this.peer = new Api.InputPeerSelf();
-    return { id: 'self', hash: '0', type: 'self', title: 'Saved Messages', created: false };
+  // ---------- NanoCloud Single Private Vault Channel (Auto-Archived + Muted + Rename-Safe) ----------
+  // Discovers the channel by description marker (#teledrive-storage / #nc_vault_v2) so manual
+  // renaming inside Telegram never breaks PC <-> Mobile discovery. Supports adding a 2nd backup Admin ID.
+  async ensureChannel(saved) {
+    const VAULT_MARKER = '#teledrive-storage';
+    const hideVault = async (ch) => {
+      const peer = new Api.InputPeerChannel({ channelId: ch.id, accessHash: ch.accessHash });
+      try {
+        await this.client.invoke(new Api.account.UpdateNotifySettings({
+          peer: new Api.InputNotifyPeer({ peer }),
+          settings: new Api.InputPeerNotifySettings({ showPreviews: false, silent: true, muteUntil: 2147483647 }),
+        }));
+      } catch {}
+      try {
+        await this.client.invoke(new Api.folders.EditPeerFolders({
+          folderPeers: [new Api.InputFolderPeer({ peer, folderId: 1 })],
+        }));
+      } catch {}
+    };
+
+    if (saved && saved.id && saved.hash && saved.id !== 'self') {
+      this.peer = new Api.InputPeerChannel({ channelId: bigInt(saved.id), accessHash: bigInt(saved.hash) });
+      try {
+        await this.client.invoke(new Api.channels.GetChannels({
+          id: [new Api.InputChannel({ channelId: bigInt(saved.id), accessHash: bigInt(saved.hash) })],
+        }));
+        return { ...saved, created: false };
+      } catch (e) {
+        this.log('Saved vault channel unavailable, searching by marker...', e.message);
+        this.peer = null;
+      }
+    }
+
+    for await (const d of this.client.iterDialogs({ limit: 500 })) {
+      const ent = d.entity;
+      if (!(ent instanceof Api.Channel) || ent.username) continue;
+      if (!ent.creator && !(ent.adminRights && ent.adminRights.postMessages)) continue;
+      try {
+        const full = await this.client.invoke(new Api.channels.GetFullChannel({ channel: ent }));
+        const about = full.fullChat.about || '';
+        if (about.includes(VAULT_MARKER) || about.includes(CHANNEL_MARK) || about.includes('#nc_vault_v2')) {
+          this.peer = new Api.InputPeerChannel({ channelId: ent.id, accessHash: ent.accessHash });
+          await hideVault(ent);
+          return { id: ent.id.toString(), hash: ent.accessHash.toString(), title: ent.title, created: false };
+        }
+      } catch {}
+    }
+
+    const res = await this.client.invoke(new Api.channels.CreateChannel({
+      title: 'NanoCloud Vault',
+      about: `Private encrypted cloud storage. Do not delete. ${VAULT_MARKER} #nc_vault_v2 ${CHANNEL_MARK}`,
+      broadcast: true,
+    }));
+    const ch = res.chats.find((c) => c instanceof Api.Channel);
+    this.peer = new Api.InputPeerChannel({ channelId: ch.id, accessHash: ch.accessHash });
+    await hideVault(ch);
+    return { id: ch.id.toString(), hash: ch.accessHash.toString(), title: ch.title, created: true };
   }
 
   async editMessageCaption(msgId, newCaption) {
