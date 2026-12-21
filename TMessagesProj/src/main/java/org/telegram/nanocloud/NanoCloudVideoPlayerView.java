@@ -187,7 +187,7 @@ public class NanoCloudVideoPlayerView extends FrameLayout implements VideoPlayer
         try {
             // Register MessageObject as parent so FileStreamLoadOperation refreshes file_reference automatically.
             int rid = loader.getFileReference(mo);
-            Uri streamUri = VideoPlayer.getUri(account, mo.getDocument(), rid);
+            Uri streamUri = VideoPlayer.VideoUri.getUri(account, mo.getDocument(), rid);
             startWithUri(streamUri);
         } catch (UnsupportedEncodingException e) {
             showError("Stream URL encoding error: " + e.getMessage());
