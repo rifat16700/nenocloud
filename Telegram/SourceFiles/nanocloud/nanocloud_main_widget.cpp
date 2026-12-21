@@ -186,7 +186,7 @@ constexpr int kPageDriveFileScreen = 8;
 		p.drawRoundedRect(50, 56, 64, 40, 10, 10);
 		p.setPen(Qt::white);
 		p.drawText(QRect(0, 56, thumbSize.width(), 40), Qt::AlignCenter,
-			isVideo ? u"▶ VID"_q : u"☁ IMG"_q);
+			isVideo ? u"VID"_q : u"IMG"_q);
 	}
 
 	if (isVideo) {
@@ -195,7 +195,7 @@ constexpr int kPageDriveFileScreen = 8;
 		p.setBrush(QColor(0, 0, 0, 165));
 		p.drawRoundedRect(8, 8, 52, 22, 6, 6);
 		p.setPen(Qt::white);
-		p.drawText(QRect(8, 8, 52, 22), Qt::AlignCenter, u"▶ VID"_q);
+		p.drawText(QRect(8, 8, 52, 22), Qt::AlignCenter, u"VID"_q);
 	}
 
 	return QIcon(canvas);
@@ -277,23 +277,26 @@ void MainWidget::applyTheme(bool dark) {
 	_darkTheme = dark;
 	saveUiPreferences();
 
-	const QString appBg = dark ? u"#131314"_q : u"#FFFFFF"_q;
-	const QString sideBg = dark ? u"#1B1C1F"_q : u"#F8FAFD"_q;
-	const QString surface = dark ? u"#1E1F22"_q : u"#FFFFFF"_q;
-	const QString surfaceSoft = dark ? u"#26282C"_q : u"#F1F5F9"_q;
-	const QString surfaceHover = dark ? u"#2F3136"_q : u"#E8EEF6"_q;
-	const QString searchBg = dark ? u"#282A2E"_q : u"#EDF2FA"_q;
-	const QString border = dark ? u"rgba(255,255,255,0.10)"_q : u"#E2E8F0"_q;
-	const QString text = dark ? u"#E3E3E3"_q : u"#1F2937"_q;
-	const QString textSub = dark ? u"#A8ABB0"_q : u"#5F6368"_q;
-	const QString accent = dark ? u"#8AB4F8"_q : u"#1A73E8"_q;
-	const QString accentSoft = dark ? u"rgba(138,180,248,0.16)"_q : u"#E8F0FE"_q;
-	const QString accentText = dark ? u"#A8C7FA"_q : u"#1967D2"_q;
-	const QString accentOnPrimary = dark ? u"#062E6F"_q : u"#FFFFFF"_q;
-	const QString green = dark ? u"#81C995"_q : u"#188038"_q;
-	const QString greenSoft = dark ? u"rgba(129,201,149,0.16)"_q : u"#E6F4EA"_q;
-	const QString red = dark ? u"#F28B82"_q : u"#D93025"_q;
-	const QString redSoft = dark ? u"rgba(242,139,130,0.16)"_q : u"#FCE8E6"_q;
+	// Ocean Cyan + Liquid Glass design tokens (DESIGN.md)
+	const QString appBg = dark
+		? u"qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #0A2433, stop:0.45 #07131A, stop:1 #050D12)"_q
+		: u"qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #D4F3F8, stop:0.35 #F0FBFD, stop:1 #FFFFFF)"_q;
+	const QString sideBg = dark ? u"rgba(11,30,40,0.90)"_q : u"rgba(255,255,255,0.88)"_q;
+	const QString surface = dark ? u"rgba(13,34,46,0.84)"_q : u"rgba(255,255,255,0.86)"_q;
+	const QString surfaceSoft = dark ? u"rgba(18,48,64,0.85)"_q : u"#D4F3F8"_q;
+	const QString surfaceHover = dark ? u"rgba(34,211,238,0.16)"_q : u"rgba(103,232,249,0.22)"_q;
+	const QString searchBg = dark ? u"rgba(16,42,56,0.88)"_q : u"rgba(230,247,250,0.92)"_q;
+	const QString border = dark ? u"rgba(103,232,249,0.22)"_q : u"rgba(14,45,61,0.18)"_q;
+	const QString text = dark ? u"#F0FBFD"_q : u"#0D1117"_q;
+	const QString textSub = dark ? u"#B6D8E2"_q : u"#2B4C59"_q;
+	const QString accent = dark ? u"#22D3EE"_q : u"#007D9C"_q;
+	const QString accentSoft = dark ? u"rgba(34,211,238,0.18)"_q : u"rgba(103,232,249,0.28)"_q;
+	const QString accentText = dark ? u"#67E8F9"_q : u"#164E63"_q;
+	const QString accentOnPrimary = dark ? u"#062029"_q : u"#FFFFFF"_q;
+	const QString green = dark ? u"#4ADE80"_q : u"#16A34A"_q;
+	const QString greenSoft = dark ? u"rgba(22,163,74,0.22)"_q : u"rgba(22,163,74,0.14)"_q;
+	const QString red = dark ? u"#F87171"_q : u"#DC2626"_q;
+	const QString redSoft = dark ? u"rgba(220,38,38,0.22)"_q : u"rgba(220,38,38,0.12)"_q;
 
 	QString qss = u"QWidget { color: @TEXT@; font-family: \"Segoe UI\", sans-serif; }\n"
 		"QFrame#ncSidebar { background: @SIDEBG@; border-right: 1px solid @BORDER@; }\n"
@@ -359,7 +362,7 @@ void MainWidget::applyTheme(bool dark) {
 				.arg(textSub, surfaceSoft));
 	}
 	if (_themeToggleBtn) {
-		_themeToggleBtn->setText(dark ? u"Switch to Light Mode ☀"_q : u"Switch to Dark Mode 🌙"_q);
+		_themeToggleBtn->setText(dark ? u"Switch to Light Mode"_q : u"Switch to Dark Mode"_q);
 	}
 	selectTab(_activeNavIndex);
 	refreshAllViews();
@@ -452,15 +455,16 @@ void MainWidget::setupSyncEngine() {
 }
 
 void MainWidget::pullRemoteMaps() {
-	if (_syncStatusBtn) _syncStatusBtn->setText(u"↻ Syncing..."_q);
+	if (_syncStatusBtn) _syncStatusBtn->setText(u"Syncing..."_q);
 	_bridge.fetchAndSyncMaps(
 		[=](StoragePillar pillar, const QByteArray &jsonBytes) {
 			if (auto *store = storeFor(pillar)) {
 				if (store->mergeRemote(jsonBytes)) {
 					store->saveToDiskAtomic();
+					_remoteSyncCompleted = true;
 					refreshAllViews();
 					refreshWatchedPaths();
-					if (_syncStatusBtn) _syncStatusBtn->setText(u"● Synced"_q);
+					if (_syncStatusBtn) _syncStatusBtn->setText(u"Synced"_q);
 					if (_statusBanner) {
 						_statusBanner->setText(u"Synced cloud map: %1"_q.arg(MapFileNameFor(pillar)));
 					}
@@ -480,9 +484,10 @@ void MainWidget::pullRemoteMaps() {
 					}
 				}
 				store->saveToDiskAtomic();
+				_remoteSyncCompleted = true;
 				scheduleMapSync(pillar);
 				refreshAllViews();
-				if (_syncStatusBtn) _syncStatusBtn->setText(u"● Synced"_q);
+				if (_syncStatusBtn) _syncStatusBtn->setText(u"Synced"_q);
 			}
 		});
 }
@@ -494,9 +499,12 @@ void MainWidget::setupAutoSyncWatcher() {
 	_watcherDebounce->setInterval(3000);
 
 	connect(_fsWatcher, &QFileSystemWatcher::directoryChanged, this, [=](const QString &) {
+		if (!_remoteSyncCompleted) return;
 		_watcherDebounce->start();
 	});
 	connect(_fsWatcher, &QFileSystemWatcher::fileChanged, this, [=](const QString &changedPath) {
+		// Remote-First Sync Gate: never auto-upload before remote Telegram maps are merged.
+		if (!_remoteSyncCompleted) return;
 		if (!changedPath.isEmpty() && QFileInfo::exists(changedPath)) {
 			std::function<void(const QString &)> checkDrive = [&](const QString &dir) {
 				for (const auto &n : _driveStore->listActive(dir)) {
@@ -512,6 +520,7 @@ void MainWidget::setupAutoSyncWatcher() {
 		_watcherDebounce->start();
 	});
 	connect(_watcherDebounce, &QTimer::timeout, this, [=] {
+		if (!_remoteSyncCompleted) return;
 		if (!_backupFolders.isEmpty()) {
 			runFullPcBackupNow();
 		}
@@ -619,13 +628,13 @@ void MainWidget::setupUi() {
 	sideLayout->addSpacing(8);
 
 	const QStringList tabs = {
-		u"🖼  Photos"_q,
-		u"♫  Audio"_q,
-		u"📁  My Drive"_q,
-		u"🖥  My PC"_q,
-		u"💽  Virtual Drive (N:)"_q,
-		u"🗑  Trash"_q,
-		u"⚙  Settings"_q,
+		u"Photos"_q,
+		u"Audio"_q,
+		u"My Drive"_q,
+		u"My PC"_q,
+		u"Virtual Drive (N:)"_q,
+		u"Trash"_q,
+		u"Settings"_q,
 	};
 	for (int i = 0; i < tabs.size(); ++i) {
 		if (i == kPagePc || i == kPageTrash) {
@@ -681,7 +690,7 @@ void MainWidget::setupUi() {
 	});
 	topRow->addWidget(_globalSearchEdit, 1);
 
-	_syncStatusBtn = MakeButton(u"● Synced"_q, _topHeader, u"syncPill"_q);
+	_syncStatusBtn = MakeButton(u"Synced"_q, _topHeader, u"syncPill"_q);
 	connect(_syncStatusBtn, &QPushButton::clicked, this, [=] { pullRemoteMaps(); });
 	topRow->addWidget(_syncStatusBtn);
 
@@ -712,7 +721,7 @@ void MainWidget::setupUi() {
 	auto *abLayout = new QHBoxLayout(_dockedAudioBar);
 	abLayout->setContentsMargins(18, 10, 18, 10);
 	abLayout->setSpacing(10);
-	auto *art = new QLabel(u"♫"_q, _dockedAudioBar);
+	auto *art = new QLabel(u"NC"_q, _dockedAudioBar);
 	art->setFixedSize(34, 34);
 	art->setAlignment(Qt::AlignCenter);
 	art->setStyleSheet("background: #1A73E8; color: #FFFFFF; border-radius: 8px; font-weight: 700;");
@@ -729,11 +738,11 @@ void MainWidget::setupUi() {
 	abTxt->addWidget(_dockedAudioSub);
 	abLayout->addLayout(abTxt, 1);
 
-	auto *abPlayNativeBtn = MakeButton(u"▶ Play / Pause"_q, _dockedAudioBar, u"primary"_q);
+	auto *abPlayNativeBtn = MakeButton(u"Play / Pause"_q, _dockedAudioBar, u"primary"_q);
 	auto *abOpenBtn = MakeButton(u"Open External"_q, _dockedAudioBar);
 	auto *abSaveBtn = MakeButton(u"Save"_q, _dockedAudioBar);
 	auto *abShareBtn = MakeButton(u"Share"_q, _dockedAudioBar);
-	auto *abCloseBtn = MakeButton(u"✕"_q, _dockedAudioBar);
+	auto *abCloseBtn = MakeButton(u"X"_q, _dockedAudioBar);
 	connect(abPlayNativeBtn, &QPushButton::clicked, this, [=] {
 		if (!_hasActiveAudio) return;
 		if (_activeAudioNode.parts.size() == 1 && _activeAudioNode.parts.front().msgId > 0) {
@@ -765,7 +774,7 @@ void MainWidget::setupUi() {
 	abLayout->addWidget(abCloseBtn);
 	rightLayout->addWidget(_dockedAudioBar);
 
-	_statusBanner = new QLabel(u"Ready — Unlimited Personal Cloud"_q, _rightPane);
+	_statusBanner = new QLabel(u"Ready - Unlimited Personal Cloud"_q, _rightPane);
 	rightLayout->addWidget(_statusBanner);
 
 	rootLayout->addWidget(_rightPane, 1);
@@ -843,11 +852,11 @@ void MainWidget::showNewActionMenu(QPushButton *anchor) {
 void MainWidget::showAccountMenu(QPushButton *anchor) {
 	QMenu menu(this);
 	auto *hdr = menu.addAction(
-		u"%1 (%2) — Unlimited Cloud"_q.arg(_bridge.accountDisplayName(), _bridge.accountHandle()));
+		u"%1 (%2) - Unlimited Cloud"_q.arg(_bridge.accountDisplayName(), _bridge.accountHandle()));
 	hdr->setEnabled(false);
 	menu.addSeparator();
 
-	auto *themeAct = menu.addAction(_darkTheme ? u"Switch to Light Mode ☀"_q : u"Switch to Dark Mode 🌙"_q);
+	auto *themeAct = menu.addAction(_darkTheme ? u"Switch to Light Mode"_q : u"Switch to Dark Mode"_q);
 	auto *trashAct = menu.addAction(u"Open Trash (#deleted)"_q);
 	auto *syncAct = menu.addAction(u"Sync 3-Map Cloud Index Now"_q);
 	menu.addSeparator();
@@ -871,23 +880,23 @@ void MainWidget::showAccountMenu(QPushButton *anchor) {
 
 void MainWidget::showPhotoFilterMenu(QPushButton *anchor) {
 	QMenu menu(this);
-	auto *allAct = menu.addAction((_photoMediaFilter == u"all"_q ? u"✓ "_q : u"   "_q) + u"All Photos & Videos"_q);
-	auto *picAct = menu.addAction((_photoMediaFilter == u"photos"_q ? u"✓ "_q : u"   "_q) + u"Photos Only"_q);
-	auto *vidAct = menu.addAction((_photoMediaFilter == u"videos"_q ? u"✓ "_q : u"   "_q) + u"Videos Only"_q);
+	auto *allAct = menu.addAction((_photoMediaFilter == u"all"_q ? u"[x] "_q : u"[ ] "_q) + u"All Photos & Videos"_q);
+	auto *picAct = menu.addAction((_photoMediaFilter == u"photos"_q ? u"[x] "_q : u"[ ] "_q) + u"Photos Only"_q);
+	auto *vidAct = menu.addAction((_photoMediaFilter == u"videos"_q ? u"[x] "_q : u"[ ] "_q) + u"Videos Only"_q);
 
 	connect(allAct, &QAction::triggered, this, [=] {
 		_photoMediaFilter = u"all"_q;
-		_photosFilterBtn->setText(u"Filter: All ▾"_q);
+		_photosFilterBtn->setText(u"Filter: All"_q);
 		refreshPhotosList();
 	});
 	connect(picAct, &QAction::triggered, this, [=] {
 		_photoMediaFilter = u"photos"_q;
-		_photosFilterBtn->setText(u"Filter: Photos ▾"_q);
+		_photosFilterBtn->setText(u"Filter: Photos"_q);
 		refreshPhotosList();
 	});
 	connect(vidAct, &QAction::triggered, this, [=] {
 		_photoMediaFilter = u"videos"_q;
-		_photosFilterBtn->setText(u"Filter: Videos ▾"_q);
+		_photosFilterBtn->setText(u"Filter: Videos"_q);
 		refreshPhotosList();
 	});
 	menu.exec(anchor->mapToGlobal(QPoint(0, anchor->height() + 4)));
@@ -905,9 +914,9 @@ QWidget *MainWidget::buildPhotosPage() {
 	auto *bar = new QHBoxLayout();
 	_photosSegBtn = MakeButton(u"Photos"_q, page, u"soft"_q);
 	_foldersSegBtn = MakeButton(u"Folders"_q, page);
-	_photosFolderBackBtn = MakeButton(u"← All Folders"_q, page);
+	_photosFolderBackBtn = MakeButton(u"All Folders"_q, page);
 	_photosFolderBackBtn->setVisible(false);
-	_photosFilterBtn = MakeButton(u"Filter: All ▾"_q, page);
+	_photosFilterBtn = MakeButton(u"Filter: All"_q, page);
 	auto *uploadBtn = MakeButton(u"+ Upload Media"_q, page, u"primary"_q);
 
 	connect(_photosSegBtn, &QPushButton::clicked, this, [=] {
@@ -1026,7 +1035,7 @@ void MainWidget::refreshPhotosList() {
 		}
 		auto *item = new QListWidgetItem(
 			BuildPhotoThumbnailIcon(node, _darkTheme, cloudThumb),
-			u"%1\n%2 • %3"_q.arg(IndexStore::BaseOf(node.path), FormatBytes(node.size), dateStr));
+			u"%1\n%2 | %3"_q.arg(IndexStore::BaseOf(node.path), FormatBytes(node.size), dateStr));
 		item->setData(Qt::UserRole, node.path);
 		item->setData(Qt::UserRole + 1, u"media"_q);
 		item->setData(Qt::UserRole + 2, idx);
@@ -1080,7 +1089,7 @@ QWidget *MainWidget::buildPhotoViewerPage() {
 	layout->setSpacing(10);
 
 	auto *top = new QHBoxLayout();
-	auto *backBtn = new QPushButton(u"← Back"_q, page);
+	auto *backBtn = new QPushButton(u"Back"_q, page);
 	backBtn->setCursor(Qt::PointingHandCursor);
 	backBtn->setStyleSheet(
 		"background: rgba(255,255,255,0.14); color: #FFF; border: none; "
@@ -1096,12 +1105,12 @@ QWidget *MainWidget::buildPhotoViewerPage() {
 	titleCol->addWidget(_viewerTitleLabel);
 	titleCol->addWidget(_viewerMetaLabel);
 
-	auto *streamNativeBtn = new QPushButton(u"▶ Stream Native"_q, page);
-	auto *infoBtn = new QPushButton(u"ⓘ Details"_q, page);
-	auto *shareBtn = new QPushButton(u"↗ Share"_q, page);
+	auto *streamNativeBtn = new QPushButton(u"Stream Native"_q, page);
+	auto *infoBtn = new QPushButton(u"Details"_q, page);
+	auto *shareBtn = new QPushButton(u"Share"_q, page);
 	auto *openBtn = new QPushButton(u"Open with"_q, page);
 	auto *saveBtn = new QPushButton(u"Save"_q, page);
-	auto *trashBtn = new QPushButton(u"🗑 Trash"_q, page);
+	auto *trashBtn = new QPushButton(u"Trash"_q, page);
 	for (auto *b : { streamNativeBtn, infoBtn, shareBtn, openBtn, saveBtn, trashBtn }) {
 		b->setCursor(Qt::PointingHandCursor);
 		b->setStyleSheet(
@@ -1162,8 +1171,8 @@ QWidget *MainWidget::buildPhotoViewerPage() {
 	layout->addLayout(top);
 
 	auto *stageRow = new QHBoxLayout();
-	auto *prevBtn = new QPushButton(u"‹"_q, page);
-	auto *nextBtn = new QPushButton(u"›"_q, page);
+	auto *prevBtn = new QPushButton(u"<"_q, page);
+	auto *nextBtn = new QPushButton(u">"_q, page);
 	for (auto *arr : { prevBtn, nextBtn }) {
 		arr->setFixedSize(44, 44);
 		arr->setCursor(Qt::PointingHandCursor);
@@ -1234,9 +1243,9 @@ void MainWidget::refreshPhotoViewer() {
 	const auto dateStr = QDateTime::fromMSecsSinceEpoch(node.mtime).toString(u"MMM d, yyyy"_q);
 
 	_viewerTitleLabel->setText(name);
-	_viewerMetaLabel->setText(u"%1 • %2"_q.arg(FormatBytes(node.size), dateStr));
+	_viewerMetaLabel->setText(u"%1 | %2"_q.arg(FormatBytes(node.size), dateStr));
 	_viewerInfoPanel->setText(
-		u"Path: %1\nOriginal: %2\nSize: %3 • Chunks: %4"_q
+		u"Path: %1\nOriginal: %2\nSize: %3 | Chunks: %4"_q
 			.arg(node.path, node.origPath.isEmpty() ? u"Cloud only"_q : node.origPath)
 			.arg(FormatBytes(node.size))
 			.arg(node.parts.size()));
@@ -1244,7 +1253,7 @@ void MainWidget::refreshPhotoViewer() {
 	if (IsVideoFileName(name)) {
 		_viewerStageLabel->setPixmap(QPixmap());
 		_viewerStageLabel->setText(
-			u"🎬  %1\n\nClick 'Open with' at the top-right to play in your default player."_q.arg(name));
+			u"[VIDEO] %1\n\nClick 'Stream Native' or 'Open with' above to play."_q.arg(name));
 		return;
 	}
 
@@ -1269,7 +1278,7 @@ void MainWidget::refreshPhotoViewer() {
 		return;
 	}
 	_viewerStageLabel->setPixmap(QPixmap());
-	_viewerStageLabel->setText(u"☁  %1\nClick 'Open with' or 'Save' to fetch lossless image."_q.arg(name));
+	_viewerStageLabel->setText(u"[CLOUD] %1\nClick 'Open with' or 'Save' to fetch lossless image."_q.arg(name));
 	if (!node.parts.empty() && node.parts.front().msgId > 0 && node.size <= 25LL * 1024 * 1024) {
 		_bridge.downloadNodeParts(node, staged, [=](bool ok, const QString &localPath) {
 			if (ok && _stack && _stack->currentIndex() == kPagePhotoViewer) {
@@ -1356,7 +1365,7 @@ void MainWidget::refreshAudioList() {
 		const auto &node = _audioNodes[i];
 		auto *item = new QListWidgetItem(
 			BuildExtBadgeIcon(ExtBadgeFor(node.path), _darkTheme),
-			u"%1   •   %2"_q.arg(IndexStore::BaseOf(node.path), FormatBytes(node.size)));
+			u"%1   |   %2"_q.arg(IndexStore::BaseOf(node.path), FormatBytes(node.size)));
 		item->setData(Qt::UserRole, i);
 		_audioList->addItem(item);
 	}
@@ -1411,7 +1420,7 @@ void MainWidget::refreshDockedAudioBar() {
 	_dockedAudioBar->setVisible(_hasActiveAudio);
 	if (!_hasActiveAudio) return;
 	_dockedAudioTitle->setText(IndexStore::BaseOf(_activeAudioNode.path));
-	_dockedAudioSub->setText(u"%1 • Ready in Audio Bar"_q.arg(FormatBytes(_activeAudioNode.size)));
+	_dockedAudioSub->setText(u"%1 | Ready in Audio Bar"_q.arg(FormatBytes(_activeAudioNode.size)));
 }
 
 // -----------------------------------------------------------------------------
@@ -1429,14 +1438,14 @@ QWidget *MainWidget::buildDrivePage() {
 	_driveBreadcrumbLayout->setContentsMargins(0, 0, 0, 0);
 	_driveBreadcrumbLayout->setSpacing(6);
 
-	_driveModeToggleBtn = MakeButton(_driveGridMode ? u"☰ List"_q : u"⊞ Grid"_q, page);
+	_driveModeToggleBtn = MakeButton(_driveGridMode ? u"List"_q : u"Grid"_q, page);
 	auto *newFolderBtn = MakeButton(u"+ Folder"_q, page);
 	auto *uploadBtn = MakeButton(u"+ Upload File"_q, page, u"primary"_q);
 
 	connect(_driveModeToggleBtn, &QPushButton::clicked, this, [=] {
 		_driveGridMode = !_driveGridMode;
 		saveUiPreferences();
-		_driveModeToggleBtn->setText(_driveGridMode ? u"☰ List"_q : u"⊞ Grid"_q);
+		_driveModeToggleBtn->setText(_driveGridMode ? u"List"_q : u"Grid"_q);
 		refreshDriveList();
 	});
 	connect(newFolderBtn, &QPushButton::clicked, this, [=] { createDriveFolder(); });
@@ -1516,7 +1525,7 @@ void MainWidget::refreshDriveBreadcrumbs() {
 	for (const auto &seg : parts) {
 		accum += '/' + seg;
 		const auto target = accum;
-		auto *sep = new QLabel(u"›"_q, _driveBreadcrumbBar);
+		auto *sep = new QLabel(u"/"_q, _driveBreadcrumbBar);
 		_driveBreadcrumbLayout->addWidget(sep);
 		auto *segBtn = MakeButton(seg, _driveBreadcrumbBar);
 		connect(segBtn, &QPushButton::clicked, this, [=] {
@@ -1573,7 +1582,7 @@ void MainWidget::refreshDriveList() {
 			IndexStore::BaseOf(n.path));
 		nameItem->setData(Qt::UserRole, n.path);
 		_driveTable->setItem(r, 0, nameItem);
-		_driveTable->setItem(r, 1, new QTableWidgetItem(n.isDir() ? u"—"_q : FormatBytes(n.size)));
+		_driveTable->setItem(r, 1, new QTableWidgetItem(n.isDir() ? u"-"_q : FormatBytes(n.size)));
 		_driveTable->setItem(r, 2, new QTableWidgetItem(n.isDir() ? u"Folder"_q : (n.isAutoSync ? u"Live Sync"_q : u"Manual"_q)));
 		_driveTable->setItem(r, 3, new QTableWidgetItem(
 			QDateTime::fromMSecsSinceEpoch(n.mtime).toString(u"MMM d, yyyy"_q)));
@@ -1656,7 +1665,7 @@ QWidget *MainWidget::buildDriveFileScreenPage() {
 	layout->setSpacing(14);
 
 	auto *top = new QHBoxLayout();
-	auto *backBtn = MakeButton(u"← Back"_q, page);
+	auto *backBtn = MakeButton(u"Back"_q, page);
 	connect(backBtn, &QPushButton::clicked, this, [=] { selectTab(_returnPageIndex); });
 	top->addWidget(backBtn);
 	top->addStretch(1);
@@ -1686,10 +1695,10 @@ QWidget *MainWidget::buildDriveFileScreenPage() {
 	_fileScreenPath->setWordWrap(true);
 	_fileScreenPath->setProperty("ncMuted", true);
 
-	auto *openWithBtn = MakeButton(u"Open with Default App ▾"_q, centerCard, u"primary"_q);
+	auto *openWithBtn = MakeButton(u"Open with Default App"_q, centerCard, u"primary"_q);
 	auto *row = new QHBoxLayout();
-	auto *dlBtn = MakeButton(u"↓ Download"_q, centerCard);
-	auto *shareBtn = MakeButton(u"↗ Share"_q, centerCard);
+	auto *dlBtn = MakeButton(u"Download"_q, centerCard);
+	auto *shareBtn = MakeButton(u"Share"_q, centerCard);
 	_fileScreenRenameBtn = MakeButton(u"Rename"_q, centerCard);
 	auto *trashBtn = MakeButton(u"Move to Trash"_q, centerCard, u"danger"_q);
 
@@ -1750,9 +1759,9 @@ void MainWidget::refreshDriveFileScreen() {
 			.arg(bgHex));
 	_fileScreenName->setText(name);
 	const auto dateStr = QDateTime::fromMSecsSinceEpoch(_openedFileNode.mtime).toString(u"MMM d, yyyy"_q);
-	_fileScreenMeta->setText(u"%1 • %2%3"_q
+	_fileScreenMeta->setText(u"%1 | %2%3"_q
 		.arg(FormatBytes(_openedFileNode.size), dateStr)
-		.arg(_openedFileNode.isAutoSync ? u" • Live Sync"_q : QString()));
+		.arg(_openedFileNode.isAutoSync ? u" | Live Sync"_q : QString()));
 	_fileScreenPath->setText(
 		u"Cloud path: %1\n%2"_q.arg(
 			_openedFileNode.path,
@@ -1831,7 +1840,7 @@ QWidget *MainWidget::buildFullPcPage() {
 	layout->setSpacing(10);
 
 	auto *bar = new QHBoxLayout();
-	auto *title = new QLabel(u"My PC — Auto-Sync & 1-Click Restore"_q, page);
+	auto *title = new QLabel(u"My PC - Auto-Sync & 1-Click Restore"_q, page);
 	title->setStyleSheet("font-size: 17px; font-weight: 700;");
 	auto *addFolderBtn = MakeButton(u"+ Add PC Folder"_q, page, u"primary"_q);
 	auto *backupNowBtn = MakeButton(u"Back Up All Now"_q, page, u"soft"_q);
@@ -1947,7 +1956,7 @@ void MainWidget::refreshPcFilesTable() {
 			IndexStore::BaseOf(n.path));
 		nameItem->setData(Qt::UserRole, n.path);
 		_pcFilesTable->setItem(r, 0, nameItem);
-		_pcFilesTable->setItem(r, 1, new QTableWidgetItem(n.isDir() ? u"—"_q : FormatBytes(n.size)));
+		_pcFilesTable->setItem(r, 1, new QTableWidgetItem(n.isDir() ? u"-"_q : FormatBytes(n.size)));
 		_pcFilesTable->setItem(r, 2, new QTableWidgetItem(n.origPath.isEmpty() ? n.path : n.origPath));
 		_pcFilesTable->setItem(r, 3, new QTableWidgetItem(
 			QDateTime::fromMSecsSinceEpoch(n.mtime).toString(u"MMM d, yyyy"_q)));
@@ -2167,9 +2176,9 @@ QWidget *MainWidget::buildVirtualDrivePage() {
 	const bool hasWinFsp = VirtualDriveMounter::isWinFspInstalled();
 	const auto rcloneBin = VirtualDriveMounter::findRcloneBinary();
 	_driveMountStatus = new QLabel(
-		u"WinFsp: %1   •   rclone: %2\nLoopback WebDAV (HTTP 206 Range + 1 MiB moov cache) starts on Mount."_q
-			.arg(hasWinFsp ? u"Installed ✓"_q : u"Not found (using net use fallback)"_q)
-			.arg(!rcloneBin.isEmpty() ? u"Found ✓"_q : u"Not found (put rclone.exe next to app or in PATH)"_q),
+		u"WinFsp: %1   |   rclone: %2\nLoopback WebDAV (HTTP 206 Range + 1 MiB moov cache) starts on Mount."_q
+			.arg(hasWinFsp ? u"Installed"_q : u"Not found (using net use fallback)"_q)
+			.arg(!rcloneBin.isEmpty() ? u"Found"_q : u"Not found (put rclone.exe next to app or in PATH)"_q),
 		card);
 	_driveMountStatus->setWordWrap(true);
 	_driveMountStatus->setProperty("ncMuted", true);
@@ -2190,7 +2199,7 @@ QWidget *MainWidget::buildRecycleBinPage() {
 	layout->setSpacing(10);
 
 	auto *hdr = new QHBoxLayout();
-	auto *title = new QLabel(u"Trash (#deleted — Unlimited Storage Recovery)"_q, page);
+	auto *title = new QLabel(u"Trash (#deleted - Unlimited Storage Recovery)"_q, page);
 	title->setStyleSheet("font-size: 17px; font-weight: 700;");
 	auto *restoreKeepBtn = MakeButton(u"Restore (Keep Both)"_q, page, u"primary"_q);
 	auto *restoreOverwriteBtn = MakeButton(u"Restore (Overwrite)"_q, page);
@@ -2227,7 +2236,7 @@ QWidget *MainWidget::buildSettingsPage() {
 	cLayout->addWidget(_statsLabel);
 
 	auto *btnRow = new QHBoxLayout();
-	_themeToggleBtn = MakeButton(_darkTheme ? u"Switch to Light Mode ☀"_q : u"Switch to Dark Mode 🌙"_q, card, u"soft"_q);
+	_themeToggleBtn = MakeButton(_darkTheme ? u"Switch to Light Mode"_q : u"Switch to Dark Mode"_q, card, u"soft"_q);
 	_shellMenuBtn = MakeButton(
 		IsExplorerContextMenuInstalled() ? u"Disable Explorer Right-Click Menu"_q : u"Enable Explorer Right-Click Menu"_q,
 		card);
@@ -2272,7 +2281,7 @@ void MainWidget::refreshAllViews() {
 	if (_pcFolderList) {
 		_pcFolderList->clear();
 		for (const auto &f : _backupFolders) {
-			_pcFolderList->addItem(u"📁  "_q + f);
+			_pcFolderList->addItem(u"[DIR] "_q + f);
 		}
 	}
 	rebuildPcDirectoryTree();
@@ -2299,7 +2308,7 @@ void MainWidget::refreshAllViews() {
 	const int dCount = countFiles(_driveStore.get());
 	const int pcCount = countFiles(_fullPcStore.get());
 	if (_storageMetaLabel) {
-		_storageMetaLabel->setText(u"%1 Media • %2 Drive • %3 PC"_q.arg(pCount).arg(dCount).arg(pcCount));
+		_storageMetaLabel->setText(u"%1 Media | %2 Drive | %3 PC"_q.arg(pCount).arg(dCount).arg(pcCount));
 	}
 	if (_statsLabel) {
 		_statsLabel->setText(u"Account: %1 (%2)\nMedia items: %3  |  My Drive items: %4  |  My PC backups: %5"_q
@@ -2363,7 +2372,7 @@ void MainWidget::openDualShareDialog(const IndexNode &node) {
 	stripCheck->setChecked(false);
 	layout->addWidget(stripCheck);
 
-	auto *forwardBtn = MakeButton(u"⚡ Send Instant Transfer"_q, &dlg, u"primary"_q);
+	auto *forwardBtn = MakeButton(u"Send Instant Transfer"_q, &dlg, u"primary"_q);
 	auto *closeBtn = MakeButton(u"Cancel"_q, &dlg);
 	auto *btnRow = new QHBoxLayout();
 	btnRow->addStretch(1);

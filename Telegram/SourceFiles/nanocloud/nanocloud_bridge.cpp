@@ -12,6 +12,7 @@ Licensed under GNU GPL v3 or later. See LICENSE.
 #include "data/data_changes.h"
 #include "data/data_document.h"
 #include "data/data_document_media.h"
+#include "data/data_file_origin.h"
 #include "data/data_media_types.h"
 #include "data/data_session.h"
 #include "data/data_types.h"

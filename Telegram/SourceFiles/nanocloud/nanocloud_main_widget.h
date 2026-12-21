@@ -165,6 +165,7 @@ private:
 	QString _selectedPhotoFolder;
 	bool _darkTheme = false;
 	bool _driveGridMode = true;
+	bool _remoteSyncCompleted = false;
 	QStringList _backupFolders;
 	qint64 _serialCounter = 1;
 	int _activeNavIndex = 0;
