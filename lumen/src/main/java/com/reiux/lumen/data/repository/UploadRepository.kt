@@ -142,6 +142,42 @@ class UploadRepository(
     private var lastRemoteDedupTime = 0L
     private val queueStore = File(context.filesDir, "upload_queue.json")
 
+    // Must be declared ABOVE init {} so background coroutines on Dispatchers.IO never observe null _queue.
+    private val _queue = MutableStateFlow<List<UploadItem>>(emptyList())
+    val queue: StateFlow<List<UploadItem>> = _queue.asStateFlow()
+
+    private val _isUploading = MutableStateFlow(false)
+    val isUploading: StateFlow<Boolean> = _isUploading.asStateFlow()
+
+    private val pausedFlag = AtomicBoolean(false)
+    private val _isPaused = MutableStateFlow(false)
+    val isPaused: StateFlow<Boolean> = _isPaused.asStateFlow()
+
+    private val _uploadSpeed = MutableStateFlow<String?>(null)
+    val uploadSpeed: StateFlow<String?> = _uploadSpeed.asStateFlow()
+
+    private val _conditionNotice = MutableStateFlow<String?>(null)
+    val conditionNotice: StateFlow<String?> = _conditionNotice.asStateFlow()
+
+    private val _currentUploadingItem = MutableStateFlow<UploadItem?>(null)
+    val currentUploadingItem: StateFlow<UploadItem?> = _currentUploadingItem.asStateFlow()
+
+    /** Per-item wall clock of the last queue progress emission (client reports per 32KB chunk). */
+    private val lastProgressEmitAt = ConcurrentHashMap<String, Long>()
+
+    private val _completedCount = MutableStateFlow(0)
+    val completedCount: StateFlow<Int> = _completedCount.asStateFlow()
+
+    private val _skippedCount = MutableStateFlow(0)
+    val skippedCount: StateFlow<Int> = _skippedCount.asStateFlow()
+
+    private val _accountBlock = MutableStateFlow<AccountBlock?>(null)
+    val accountBlock: StateFlow<AccountBlock?> = _accountBlock.asStateFlow()
+
+    private val _albumSyncState = MutableStateFlow<AlbumSyncState>(AlbumSyncState.Idle)
+    val albumSyncState: StateFlow<AlbumSyncState> = _albumSyncState.asStateFlow()
+    private var albumSyncJob: Job? = null
+
     init {
         scope.launch {
             settingsRepository.settings
@@ -258,41 +294,6 @@ class UploadRepository(
         }
         pruneQueuedItemsForDisabledFolders(folders)
     }
-
-    private val _queue = MutableStateFlow<List<UploadItem>>(emptyList())
-    val queue: StateFlow<List<UploadItem>> = _queue.asStateFlow()
-
-    private val _isUploading = MutableStateFlow(false)
-    val isUploading: StateFlow<Boolean> = _isUploading.asStateFlow()
-
-    private val pausedFlag = AtomicBoolean(false)
-    private val _isPaused = MutableStateFlow(false)
-    val isPaused: StateFlow<Boolean> = _isPaused.asStateFlow()
-
-    private val _uploadSpeed = MutableStateFlow<String?>(null)
-    val uploadSpeed: StateFlow<String?> = _uploadSpeed.asStateFlow()
-
-    private val _conditionNotice = MutableStateFlow<String?>(null)
-    val conditionNotice: StateFlow<String?> = _conditionNotice.asStateFlow()
-
-    private val _currentUploadingItem = MutableStateFlow<UploadItem?>(null)
-    val currentUploadingItem: StateFlow<UploadItem?> = _currentUploadingItem.asStateFlow()
-
-    /** Per-item wall clock of the last queue progress emission (client reports per 32KB chunk). */
-    private val lastProgressEmitAt = ConcurrentHashMap<String, Long>()
-
-    private val _completedCount = MutableStateFlow(0)
-    val completedCount: StateFlow<Int> = _completedCount.asStateFlow()
-
-    private val _skippedCount = MutableStateFlow(0)
-    val skippedCount: StateFlow<Int> = _skippedCount.asStateFlow()
-
-    private val _accountBlock = MutableStateFlow<AccountBlock?>(null)
-    val accountBlock: StateFlow<AccountBlock?> = _accountBlock.asStateFlow()
-
-    private val _albumSyncState = MutableStateFlow<AlbumSyncState>(AlbumSyncState.Idle)
-    val albumSyncState: StateFlow<AlbumSyncState> = _albumSyncState.asStateFlow()
-    private var albumSyncJob: Job? = null
     private val albumSyncJobLock = Any()
     private val pendingSyncFolders = LinkedHashMap<String, BackupFolder>()
 
