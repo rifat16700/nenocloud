@@ -699,10 +699,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-            if (am.isBackgroundRestricted() && System.currentTimeMillis() - SharedConfig.BackgroundActivityPrefs.getLastCheckedBackgroundActivity() >= 86400000L && SharedConfig.BackgroundActivityPrefs.getDismissedCount() < 3) {
-                AlertsCreator.createBackgroundActivityDialog(this).show();
-                SharedConfig.BackgroundActivityPrefs.setLastCheckedBackgroundActivity(System.currentTimeMillis());
+            // NanoCloud handles its own background/battery settings inside its Account sheet,
+            // so suppress Telegram's branded background activity popup at startup.
+            if (!isNanoCloudActive()) {
+                ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                if (am.isBackgroundRestricted() && System.currentTimeMillis() - SharedConfig.BackgroundActivityPrefs.getLastCheckedBackgroundActivity() >= 86400000L && SharedConfig.BackgroundActivityPrefs.getDismissedCount() < 3) {
+                    AlertsCreator.createBackgroundActivityDialog(this).show();
+                    SharedConfig.BackgroundActivityPrefs.setLastCheckedBackgroundActivity(System.currentTimeMillis());
+                }
             }
         }
 
@@ -1263,7 +1267,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (!ApplicationLoader.mainInterfacePaused) {
             ConnectionsManager.getInstance(currentAccount).setAppPaused(false, false);
         }
-        if (UserConfig.getInstance(account).unacceptedTermsOfService != null) {
+        if (UserConfig.getInstance(account).unacceptedTermsOfService != null && !isNanoCloudActive()) {
             showTosActivity(account, UserConfig.getInstance(account).unacceptedTermsOfService);
         }
         updateCurrentConnectionState(currentAccount);
@@ -1413,7 +1417,21 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
     }
 
+    private boolean isNanoCloudActive() {
+        if (actionBarLayout != null && !actionBarLayout.getFragmentStack().isEmpty()) {
+            BaseFragment f = actionBarLayout.getFragmentStack().get(actionBarLayout.getFragmentStack().size() - 1);
+            if (f instanceof org.telegram.nanocloud.NanoCloudHomeActivity) {
+                return true;
+            }
+        }
+        return !mainFragmentsStack.isEmpty()
+                && mainFragmentsStack.get(mainFragmentsStack.size() - 1) instanceof org.telegram.nanocloud.NanoCloudHomeActivity;
+    }
+
     private void showUpdateActivity(int account, TLRPC.TL_help_appUpdate update, boolean check) {
+        if (isNanoCloudActive()) {
+            return;
+        }
         if (blockingUpdateView == null) {
             blockingUpdateView = new BlockingUpdateView(LaunchActivity.this);
             drawerLayoutContainer.addView(blockingUpdateView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -1422,6 +1440,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     }
 
     private void showTosActivity(int account, TLRPC.TL_help_termsOfService tos) {
+        if (isNanoCloudActive()) {
+            return;
+        }
         if (termsOfServiceView == null) {
             termsOfServiceView = new TermsOfServiceView(this);
             termsOfServiceView.setAlpha(0f);
@@ -7296,12 +7317,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             PhotoViewer.getInstance().onResume();
         }
         StoryRecorder.onResume();
-        if (UserConfig.getInstance(UserConfig.selectedAccount).unacceptedTermsOfService != null) {
-            showTosActivity(UserConfig.selectedAccount, UserConfig.getInstance(UserConfig.selectedAccount).unacceptedTermsOfService);
-        } else if (SharedConfig.pendingAppUpdate != null && SharedConfig.pendingAppUpdate.can_not_skip) {
-            showUpdateActivity(UserConfig.selectedAccount, SharedConfig.pendingAppUpdate, true);
+        if (!isNanoCloudActive()) {
+            if (UserConfig.getInstance(UserConfig.selectedAccount).unacceptedTermsOfService != null) {
+                showTosActivity(UserConfig.selectedAccount, UserConfig.getInstance(UserConfig.selectedAccount).unacceptedTermsOfService);
+            } else if (SharedConfig.pendingAppUpdate != null && SharedConfig.pendingAppUpdate.can_not_skip) {
+                showUpdateActivity(UserConfig.selectedAccount, SharedConfig.pendingAppUpdate, true);
+            }
+            checkAppUpdate(false, null);
         }
-        checkAppUpdate(false, null);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             ApplicationLoader.canDrawOverlays = Settings.canDrawOverlays(this);
@@ -7471,6 +7494,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         } else if (id == NotificationCenter.attachMenuBotsDidLoad) {
 
         } else if (id == NotificationCenter.needShowAlert) {
+            if (isNanoCloudActive()) {
+                // Suppress Telegram alert/spam/promo popups while pure NanoCloud UI is active.
+                return;
+            }
             final Integer reason = (Integer) args[0];
             if (reason == 6 || reason == 3 && proxyErrorDialog != null) {
                 return;

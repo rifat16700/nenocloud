@@ -546,6 +546,12 @@
             android:foregroundServiceType="dataSync"
         />
         <service
+            android:name="org.telegram.nanocloud.NanoCloudBackupJobService"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+        />
+        <service
             android:name=".ImportingService"
             android:enabled="true"
             android:exported="true"
