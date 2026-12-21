@@ -44,6 +44,25 @@ jobs:
           node test/test-icones.js
           node -e "const p=require('./src/nanocloud-protocol'); const assert=require('assert'); assert.strictEqual(p.MAX_CHUNK_BYTES, 1900*1024*1024); console.log('NanoCloud v2 protocol OK');"
 
+      - name: Bundle rclone.exe and winfsp.msi for virtual drive mount
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path vendor | Out-Null
+          Write-Host "Downloading official rclone (windows-amd64)..."
+          Invoke-WebRequest -Uri "https://downloads.rclone.org/rclone-current-windows-amd64.zip" -OutFile "$env:RUNNER_TEMP\rclone.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\rclone.zip" -DestinationPath "$env:RUNNER_TEMP\rclone_ext" -Force
+          $rcloneExe = Get-ChildItem -Path "$env:RUNNER_TEMP\rclone_ext" -Recurse -Filter "rclone.exe" | Select-Object -First 1
+          if (-not $rcloneExe) { throw "rclone.exe not found in archive" }
+          Copy-Item -Path $rcloneExe.FullName -Destination "vendor\rclone.exe" -Force
+
+          Write-Host "Downloading official WinFsp MSI..."
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/winfsp/winfsp/releases/latest" -Headers @{ "User-Agent" = "NanoCloud-CI" }
+          $msiAsset = $rel.assets | Where-Object { $_.name -match "^winfsp-.*\.msi$" } | Select-Object -First 1
+          if (-not $msiAsset) { throw "WinFsp MSI asset not found in latest release" }
+          Invoke-WebRequest -Uri $msiAsset.browser_download_url -OutFile "vendor\winfsp.msi"
+
+          Get-Item "vendor\rclone.exe", "vendor\winfsp.msi" | Select-Object Name, Length
+
       - name: Build Windows Installer & Portable EXE
         run: npm run dist:personal
 

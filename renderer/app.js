@@ -83,7 +83,7 @@ function render(s) {
   // drive panel
   const m = s.mounted;
   $('disco').classList.toggle('montado', !!m);
-  $('discoTitulo').textContent = m ? `Tele2Drive (${m.letter}:)` : 'Tele2Drive';
+  $('discoTitulo').textContent = m ? `NanoCloud (${m.letter}:)` : 'NanoCloud';
   $('discoSub').textContent = m ? 'Mounted — open it in File Explorer like a normal drive' : (logado ? 'Ready to mount' : 'Disconnected');
   $('discoUso').textContent = `${fmt(s.stats.bytes)} used · unlimited space`;
   $('btMontar').classList.toggle('oculto', !!m);
@@ -231,7 +231,7 @@ function renderChave(k) {
     : 'No app key yet: enter your own below to be able to sign in.';
   $('chaveIntro').textContent = k.source === 'none'
     ? 'This build does not include an app key. Register your own at my.telegram.org (API development tools) and paste api_id and api_hash below.'
-    : 'Tele2Drive talks to Telegram with an app key (api_id and api_hash) registered at my.telegram.org. This build ships with one; you can use your own instead.';
+    : 'NanoCloud talks to Telegram with an app key (api_id and api_hash) registered at my.telegram.org. This build ships with one; you can use your own instead.';
   $('chaveDetalhes').open = k.source !== 'builtin';
   $('btLimparChave').disabled = k.source !== 'user';
 }

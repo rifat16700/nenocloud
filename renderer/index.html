@@ -36,12 +36,11 @@
   <!-- Login: QR Code or phone -->
   <section id="telaLogin" class="tela oculto">
     <h1>Sign in to <span class="neon">Telegram</span></h1>
-    <p class="sub">After signing in everything is automatic: the private channel <b>Tele2Drive</b> is created in your account and the drive is mounted.</p>
-    <div class="aviso beta">⚠️ <b>Beta version.</b> Tele2Drive is still being tested: only use it with files you have a copy of somewhere else. Don't put your only personal or important files here for now.</div>
+    <p class="sub">After signing in everything is automatic: your files sync via <b>Saved Messages</b> and the virtual drive mounts cleanly.</p>
     <p class="erro-inline oculto" id="semChave">This copy has no Telegram app key yet. Enter your own api_id and api_hash below to be able to sign in.</p>
     <div class="cartao oculto" id="passoChave">
       <h2>Telegram app key</h2>
-      <p class="dica">Tele2Drive talks to Telegram with an app key registered at <b>my.telegram.org</b> → API development tools. Create one (free), then paste the two values here. They are stored on this computer only.</p>
+      <p class="dica">NanoCloud talks to Telegram with an app key registered at <b>my.telegram.org</b> -> API development tools. Create one (free), then paste the two values here. They are stored on this computer only.</p>
       <div class="linha">
         <label>api_id<input id="apiIdLogin" inputmode="numeric" placeholder="1234567" autocomplete="off"></label>
         <label>api_hash<input id="apiHashLogin" type="password" placeholder="32 hex characters" autocomplete="off"></label>
@@ -90,11 +89,10 @@
 
   <!-- Panel -->
   <section id="telaUnidade" class="tela oculto">
-    <div class="aviso beta">⚠️ <b>Beta version.</b> Tele2Drive is still being tested: only use it with files you have a copy of somewhere else. Don't put your only personal or important files here for now.</div>
     <div class="disco" id="disco">
       <div class="disco-icone"><img src="../assets/icon.png" alt=""></div>
       <div class="disco-info">
-        <h1 id="discoTitulo">Tele2Drive</h1>
+        <h1 id="discoTitulo">NanoCloud</h1>
         <p id="discoSub" class="sub">Unmounted</p>
         <div class="barra"><i style="width:2%"></i></div>
         <small id="discoUso">∞ free</small>
@@ -119,7 +117,7 @@
       <div id="atividade" class="atividade"><p class="vazio">No transfers right now.</p></div>
     </div>
     <div class="aviso oculto" id="avisoWinfsp">
-      <span>The <b>WinFsp</b> component is missing: without it the drive only accepts files up to 50 MB. It ships with Tele2Drive, just install it (Windows will ask for permission).</span>
+      <span>The <b>WinFsp</b> component is missing: without it the drive only accepts files up to 50 MB. It ships with NanoCloud, just install it (Windows will ask for permission).</span>
       <button class="prim" id="btWinfsp">Install WinFsp</button>
     </div>
   </section>
@@ -129,7 +127,7 @@
     <p class="sub">Brings into the drive the files you already have on Telegram, organized into folders. Nothing is re-uploaded and no extra space is used.</p>
     <div class="cartao">
       <h2>How it looks in the drive</h2>
-      <p class="dica caminho">Tele2Drive\Telegram\<b>Chat name</b>\Photos · Videos · Music · Documents · Programs · Archives · Other</p>
+      <p class="dica caminho">NanoCloud\Telegram\<b>Chat name</b>\Photos · Videos · Music · Documents · Programs · Archives · Other</p>
       <p class="dica">Deleting a file from that folder only removes it from the drive: the original message stays on Telegram. Stickers, GIFs, voice notes and round videos are left out.</p>
       <div class="sync-status" id="syncStatus">Not synced yet.</div>
       <div class="barra oculto" id="syncBarra"><i class="anda"></i></div>
@@ -168,7 +166,7 @@
     </div>
     <div class="cartao">
       <h2>Other computers</h2>
-      <p class="dica">Install Tele2Drive on the other computer and sign in with the <b>same account</b>. The drive shows up the same, with the same folders and files. What you change on one computer shows up on the other in about 1 minute.</p>
+      <p class="dica">Install NanoCloud on the other computer and sign in with the <b>same account</b>. The drive shows up the same, with the same folders and files. What you change on one computer shows up on the other in about 1 minute.</p>
       <div class="acoes"><button class="sec" id="btBuscar">Check for changes now</button></div>
     </div>
   </section>
@@ -230,7 +228,7 @@
     </div>
     <div class="cartao">
       <h2>Telegram app key</h2>
-      <p class="dica" id="chaveIntro">Tele2Drive talks to Telegram with an app key (api_id and api_hash) registered at my.telegram.org.</p>
+      <p class="dica" id="chaveIntro">NanoCloud talks to Telegram with an app key (api_id and api_hash) registered at my.telegram.org.</p>
       <p class="dica" id="chaveStatus"></p>
       <details class="avancado" id="chaveDetalhes">
         <summary>Use my own api_id and api_hash</summary>
@@ -247,7 +245,7 @@
     </div>
     <div class="cartao">
       <h2>Account and data</h2>
-      <p class="dica">Files are stored in the private channel <b id="nomeCanal">Tele2Drive</b>. The index (names and folders) is also saved in the channel, pinned.</p>
+      <p class="dica">Files are stored in your Telegram <b id="nomeCanal">Saved Messages</b>. The 4 NanoCloud maps (photos, drive, fullpc, faces) sync automatically.</p>
       <div class="acoes">
         <button class="sec" id="btBackup">Save index to Telegram now</button>
         <button class="sec" id="btDados">Open data folder</button>
