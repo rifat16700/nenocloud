@@ -11,6 +11,7 @@ import com.drdisagree.teledrive.core.logging.DebugLogController
 import com.drdisagree.teledrive.core.proxy.ProxyFailover
 import com.drdisagree.teledrive.core.telegram.ForegroundReconnector
 import com.drdisagree.teledrive.core.telegram.TelegramClient
+import com.drdisagree.teledrive.core.telegram.TelegramCredentials
 import com.drdisagree.teledrive.core.publish.PublishScheduler
 import com.drdisagree.teledrive.core.transfer.MaintenanceScheduler
 import com.drdisagree.teledrive.core.transfer.MediaStoreWatcher
@@ -104,6 +105,16 @@ class TeleDriveApplication : Application(), SingletonImageLoader.Factory {
             }
         }
         applicationScope.launch {
+            // Auto-inject TELEGRAM_API_ID/HASH from BuildConfig (GitHub Actions secrets) so login never prompts for keys.
+            runCatching {
+                if (!settingsRepository.hasStoredTelegramCredentials()) {
+                    val envId = BuildConfig.TELEGRAM_API_ID.toIntOrNull()
+                    val envHash = BuildConfig.TELEGRAM_API_HASH.trim()
+                    if (envId != null && envId > 0 && envHash.length == 32) {
+                        settingsRepository.setTelegramCredentials(TelegramCredentials(envId, envHash))
+                    }
+                }
+            }
             transferRepository.recoverOrphanedTransfers()
             fileRepository.sweepImportOrphans()
             folderOwnershipRepair.runOnce()

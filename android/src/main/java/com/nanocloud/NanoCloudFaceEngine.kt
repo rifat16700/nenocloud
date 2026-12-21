@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.Face
@@ -69,6 +70,48 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
         } finally {
             bitmap.recycle()
         }
+    }
+
+    suspend fun detectAndAssignFaceIdsForMedia(uri: Uri, mimeType: String?): List<String> {
+        val mt = (mimeType ?: "").lowercase(Locale.US)
+        return if (mt.startsWith("video/")) {
+            detectAndAssignFaceIdsFromVideo(uri)
+        } else if (mt.startsWith("image/") || mt.isEmpty()) {
+            detectAndAssignFaceIds(uri)
+        } else {
+            emptyList()
+        }
+    }
+
+    /**
+     * Extracts up to 4 representative keyframes (15%, 40%, 65%, 85%) from a video via
+     * MediaMetadataRetriever and assigns persistent comma-separated Face IDs.
+     */
+    suspend fun detectAndAssignFaceIdsFromVideo(videoUri: Uri): List<String> = withContext(Dispatchers.Default) {
+        val mmr = MediaMetadataRetriever()
+        val assigned = linkedSetOf<String>()
+        try {
+            mmr.setDataSource(context, videoUri)
+            val durMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val fractions = if (durMs > 2_000L) listOf(0.15, 0.40, 0.65, 0.85) else listOf(0.5)
+            for (frac in fractions) {
+                val timeUs = (durMs * frac * 1000.0).toLong().coerceAtLeast(0L)
+                val frame = mmr.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
+                try {
+                    val faces = detectFaces(frame)
+                    for (face in faces) {
+                        val vec = extractFaceDescriptor(frame, face) ?: continue
+                        assigned.add(matchOrCreateFace(vec))
+                    }
+                } finally {
+                    frame.recycle()
+                }
+            }
+        } catch (_: Exception) {
+        } finally {
+            runCatching { mmr.release() }
+        }
+        assigned.toList()
     }
 
     fun renameFace(faceId: String, displayName: String): Boolean {

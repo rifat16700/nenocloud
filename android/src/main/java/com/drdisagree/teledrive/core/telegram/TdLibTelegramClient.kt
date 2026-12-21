@@ -510,6 +510,8 @@ class TdLibTelegramClient(
                     false
                 )
             )
+            // Keep the vault channel discreetly tucked inside Archived Chats.
+            runCatching { send(TdApi.AddChatToList(chat.id, TdApi.ChatListArchive())) }
             SafeLog.d(TAG, "Created a new storage channel")
             chat.id
         }
@@ -528,6 +530,7 @@ class TdLibTelegramClient(
                 false
             )
         )
+        runCatching { send(TdApi.AddChatToList(chat.id, TdApi.ChatListArchive())) }
         SafeLog.d(TAG, "Created an additional storage channel")
         return StorageChannel(chatId = chat.id, title = title, documentCount = 0)
     }
