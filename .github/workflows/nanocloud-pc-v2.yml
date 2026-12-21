@@ -1,0 +1,55 @@
+name: NanoCloud PC v2 (Tele2Drive)
+
+on:
+  push:
+    branches:
+      - pc-v2
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout pc-v2
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Inject Telegram API credentials
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        shell: pwsh
+        run: |
+          if ($env:TELEGRAM_API_ID -and $env:TELEGRAM_API_HASH) {
+            node build/definir-chave.js $env:TELEGRAM_API_ID $env:TELEGRAM_API_HASH
+          } else {
+            Write-Host "No TELEGRAM_API_ID/HASH secrets set — building public key-prompt variant."
+          }
+
+      - name: Run unit tests
+        run: |
+          node test/test-atualizacao.js
+          node test/test-parent-folder.js
+          node test/test-sync.js
+          node test/test-login-cache.js
+          node test/test-icones.js
+          node -e "const p=require('./src/nanocloud-protocol'); const assert=require('assert'); assert.strictEqual(p.MAX_CHUNK_BYTES, 1900*1024*1024); console.log('NanoCloud v2 protocol OK');"
+
+      - name: Build Windows Installer & Portable EXE
+        run: npm run dist:personal
+
+      - name: Upload NanoCloud Windows EXE artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: NanoCloud-PC-v2-Windows
+          path: dist/*.exe
+          if-no-files-found: error
