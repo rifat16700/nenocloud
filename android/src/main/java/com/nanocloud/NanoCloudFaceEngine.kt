@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.graphics.Rect
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -19,20 +20,25 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.tensorflow.lite.Interpreter
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.channels.FileChannel
 import java.util.Locale
 import kotlin.coroutines.resume
+import kotlin.math.atan2
 import kotlin.math.sqrt
 
 /**
- * 100% offline pre-upload Face Recognition engine backed by ML Kit Face Detection
- * and a persistent SQLite face embedding store (nanocloud_faces.db).
- *
- * Workflow before uploading a photo:
- *   1. Detect all faces via ML Kit (accurate mode + landmarks).
- *   2. Compute a compact L2-normalized descriptor from each face crop + landmark ratios.
- *   3. Match against stored faces via cosine similarity (>= 0.82); reuse existing face_id
- *      or allocate a new persistent ID (f_001, f_002, ...).
- *   4. Return comma-separated IDs so captions carry |faces:f_001,f_004 for PC & Mobile search.
+ * 100% offline pre-upload Face Recognition engine (Option A):
+ *   1. ML Kit Face Detection finds all faces + eye/nose/mouth landmarks.
+ *   2. Eye-angle alignment rotates each face crop horizontally before embedding.
+ *   3. Runs MobileFaceNet TFLite (assets/mobilefacenet.tflite) when bundled for
+ *      lighting/color/angle-invariant deep embeddings.
+ *   4. Falls back cleanly to an illumination-normalized 16x16 aligned descriptor if the
+ *      model file is absent or incompatible.
+ *   5. Supports persistent Person Profiles (v2 SQLite) and Merge Faces.
  */
 class NanoCloudFaceEngine private constructor(private val context: Context) {
 
@@ -59,6 +65,21 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
         FaceDetection.getClient(opts)
     }
 
+    private val tfliteInterpreter: Interpreter? by lazy {
+        runCatching {
+            val afd = context.assets.openFd(MODEL_ASSET_NAME)
+            val stream = FileInputStream(afd.fileDescriptor)
+            val modelBuffer = stream.channel.map(
+                FileChannel.MapMode.READ_ONLY,
+                afd.startOffset,
+                afd.declaredLength
+            )
+            stream.close()
+            afd.close()
+            Interpreter(modelBuffer, Interpreter.Options().apply { numThreads = 2 })
+        }.getOrNull()
+    }
+
     suspend fun detectAndAssignFaceIds(imageUri: Uri): List<String> = withContext(Dispatchers.Default) {
         val bitmap = decodeScaledBitmap(imageUri, 1024) ?: return@withContext emptyList()
         try {
@@ -67,8 +88,7 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
             val assigned = linkedSetOf<String>()
             for (face in faces) {
                 val vec = extractFaceDescriptor(bitmap, face) ?: continue
-                val id = matchOrCreateFace(vec)
-                assigned.add(id)
+                assigned.add(matchOrCreateFace(vec))
             }
             assigned.toList()
         } catch (_: Exception) {
@@ -80,19 +100,13 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
 
     suspend fun detectAndAssignFaceIdsForMedia(uri: Uri, mimeType: String?): List<String> {
         val mt = (mimeType ?: "").lowercase(Locale.US)
-        return if (mt.startsWith("video/")) {
-            detectAndAssignFaceIdsFromVideo(uri)
-        } else if (mt.startsWith("image/") || mt.isEmpty()) {
-            detectAndAssignFaceIds(uri)
-        } else {
-            emptyList()
+        return when {
+            mt.startsWith("video/") -> detectAndAssignFaceIdsFromVideo(uri)
+            mt.startsWith("image/") || mt.isEmpty() -> detectAndAssignFaceIds(uri)
+            else -> emptyList()
         }
     }
 
-    /**
-     * Extracts up to 4 representative keyframes (15%, 40%, 65%, 85%) from a video via
-     * MediaMetadataRetriever and assigns persistent comma-separated Face IDs.
-     */
     suspend fun detectAndAssignFaceIdsFromVideo(videoUri: Uri): List<String> = withContext(Dispatchers.Default) {
         val mmr = MediaMetadataRetriever()
         val assigned = linkedSetOf<String>()
@@ -157,6 +171,53 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
         return dbHelper.writableDatabase.update("faces", cv, "id = ?", arrayOf(cleanId)) > 0
     }
 
+    @Synchronized
+    fun mergeFaces(sourceFaceId: String, targetFaceId: String): Boolean {
+        val src = sourceFaceId.trim()
+        val dst = targetFaceId.trim()
+        if (src.isEmpty() || dst.isEmpty() || src == dst) return false
+        val db = dbHelper.writableDatabase
+        var srcVec: FloatArray? = null
+        var srcCount = 0
+        var dstVec: FloatArray? = null
+        var dstCount = 0
+        db.rawQuery("SELECT id, vector, sample_count FROM faces WHERE id IN (?, ?)", arrayOf(src, dst)).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0)
+                val vec = decodeVector(c.getString(1))
+                val cnt = c.getInt(2).coerceAtLeast(1)
+                if (id == src) {
+                    srcVec = vec
+                    srcCount = cnt
+                } else if (id == dst) {
+                    dstVec = vec
+                    dstCount = cnt
+                }
+            }
+        }
+        if (srcCount == 0 || dstCount == 0) return false
+        val total = dstCount + srcCount
+        val cv = ContentValues().apply {
+            put("sample_count", total)
+            if (dstVec != null && srcVec != null && dstVec!!.size == srcVec!!.size) {
+                val merged = FloatArray(dstVec!!.size) { i ->
+                    (dstVec!![i] * dstCount + srcVec!![i] * srcCount) / total
+                }
+                put("vector", encodeVector(normalizeL2(merged)))
+            }
+            put("updated_at", System.currentTimeMillis())
+        }
+        db.beginTransaction()
+        try {
+            db.update("faces", cv, "id = ?", arrayOf(dst))
+            db.delete("faces", "id = ?", arrayOf(src))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return true
+    }
+
     fun clearAll() {
         dbHelper.writableDatabase.delete("faces", null, null)
     }
@@ -190,9 +251,6 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
         return out
     }
 
-    /**
-     * Exports #map_faces JSON payload compatible with PC (pc-v2/src/index-store.js).
-     */
     fun exportFacesMapJson(): String {
         val root = JSONObject()
         root.put("version", 2)
@@ -224,9 +282,6 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
         return root.toString()
     }
 
-    /**
-     * Imports remote #map_faces JSON from Telegram so renamed people, profile details & IDs sync across devices.
-     */
     fun importFacesMapJson(json: String) {
         val root = runCatching { JSONObject(json) }.getOrNull() ?: return
         val arr = root.optJSONArray("faces") ?: return
@@ -267,46 +322,118 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
                 .addOnFailureListener { if (cont.isActive) cont.resume(emptyList()) }
         }
 
-    private fun extractFaceDescriptor(bitmap: Bitmap, face: Face): FloatArray? {
+    private fun cropAlignedFace(bitmap: Bitmap, face: Face): Bitmap? {
         val box = face.boundingBox
+        val padX = (box.width() * 0.12f).toInt()
+        val padY = (box.height() * 0.12f).toInt()
         val safe = Rect(
-            box.left.coerceIn(0, bitmap.width - 1),
-            box.top.coerceIn(0, bitmap.height - 1),
-            box.right.coerceIn(1, bitmap.width),
-            box.bottom.coerceIn(1, bitmap.height)
+            (box.left - padX).coerceIn(0, bitmap.width - 1),
+            (box.top - padY).coerceIn(0, bitmap.height - 1),
+            (box.right + padX).coerceIn(1, bitmap.width),
+            (box.bottom + padY).coerceIn(1, bitmap.height)
         )
         if (safe.width() < 24 || safe.height() < 24) return null
-
         val crop = Bitmap.createBitmap(bitmap, safe.left, safe.top, safe.width(), safe.height())
-        val grid = Bitmap.createScaledBitmap(crop, 8, 8, true)
-        crop.recycle()
 
-        val vec = FloatArray(72)
-        var idx = 0
-        for (y in 0 until 8) {
-            for (x in 0 until 8) {
+        val leftEye = face.getLandmark(FaceLandmark.LEFT_EYE)?.position
+        val rightEye = face.getLandmark(FaceLandmark.RIGHT_EYE)?.position
+        if (leftEye == null || rightEye == null) return crop
+        val angleDeg = Math.toDegrees(
+            atan2((rightEye.y - leftEye.y).toDouble(), (rightEye.x - leftEye.x).toDouble())
+        ).toFloat()
+        if (angleDeg in -3f..3f) return crop
+        val matrix = Matrix().apply { postRotate(-angleDeg) }
+        val rotated = runCatching {
+            Bitmap.createBitmap(crop, 0, 0, crop.width, crop.height, matrix, true)
+        }.getOrNull() ?: return crop
+        if (rotated !== crop) crop.recycle()
+        return rotated
+    }
+
+    private fun extractFaceDescriptor(bitmap: Bitmap, face: Face): FloatArray? {
+        val aligned = cropAlignedFace(bitmap, face) ?: return null
+        return try {
+            val interpreter = tfliteInterpreter
+            if (interpreter != null) {
+                runTfliteEmbedding(interpreter, aligned) ?: fallbackAlignedDescriptor(aligned, face)
+            } else {
+                fallbackAlignedDescriptor(aligned, face)
+            }
+        } finally {
+            aligned.recycle()
+        }
+    }
+
+    private fun runTfliteEmbedding(interpreter: Interpreter, crop: Bitmap): FloatArray? = runCatching {
+        val inShape = interpreter.getInputTensor(0).shape() // [1, H, W, 3]
+        val outShape = interpreter.getOutputTensor(0).shape() // [1, D]
+        if (inShape.size != 4 || outShape.size != 2) return@runCatching null
+        val height = inShape[1]
+        val width = inShape[2]
+        val dim = outShape[1]
+        val scaled = Bitmap.createScaledBitmap(crop, width, height, true)
+        val inputBuffer = ByteBuffer.allocateDirect(4 * height * width * 3).order(ByteOrder.nativeOrder())
+        val pixels = IntArray(width * height)
+        scaled.getPixels(pixels, 0, width, 0, 0, width, height)
+        scaled.recycle()
+        for (px in pixels) {
+            val r = ((px shr 16) and 0xFF)
+            val g = ((px shr 8) and 0xFF)
+            val b = (px and 0xFF)
+            inputBuffer.putFloat((r - 127.5f) / 128f)
+            inputBuffer.putFloat((g - 127.5f) / 128f)
+            inputBuffer.putFloat((b - 127.5f) / 128f)
+        }
+        val output = Array(1) { FloatArray(dim) }
+        interpreter.run(inputBuffer, output)
+        normalizeL2(output[0])
+    }.getOrNull()
+
+    /**
+     * Illumination-normalized (zero-mean / unit-variance) aligned 16x16 + geometric landmark
+     * descriptor used only if mobilefacenet.tflite is absent or fails to load.
+     */
+    private fun fallbackAlignedDescriptor(crop: Bitmap, face: Face): FloatArray {
+        val grid = Bitmap.createScaledBitmap(crop, 16, 16, true)
+        val lum = FloatArray(256)
+        var mean = 0f
+        for (y in 0 until 16) {
+            for (x in 0 until 16) {
                 val px = grid.getPixel(x, y)
                 val r = ((px shr 16) and 0xFF) / 255f
                 val g = ((px shr 8) and 0xFF) / 255f
                 val b = (px and 0xFF) / 255f
-                vec[idx++] = 0.299f * r + 0.587f * g + 0.114f * b
+                val v = 0.299f * r + 0.587f * g + 0.114f * b
+                lum[y * 16 + x] = v
+                mean += v
             }
         }
         grid.recycle()
+        mean /= 256f
+        var varSum = 0f
+        for (i in lum.indices) {
+            val d = lum[i] - mean
+            varSum += d * d
+        }
+        val std = sqrt(varSum / 256f).coerceAtLeast(1e-4f)
 
-        // Append normalized geometric landmark ratios for better pose stability.
-        val w = safe.width().toFloat().coerceAtLeast(1f)
-        val h = safe.height().toFloat().coerceAtLeast(1f)
+        val vec = FloatArray(264)
+        for (i in 0 until 256) vec[i] = (lum[i] - mean) / std
+
+        val box = face.boundingBox
+        val w = box.width().toFloat().coerceAtLeast(1f)
+        val h = box.height().toFloat().coerceAtLeast(1f)
         val landmarks = listOf(
             FaceLandmark.LEFT_EYE,
             FaceLandmark.RIGHT_EYE,
             FaceLandmark.NOSE_BASE,
             FaceLandmark.MOUTH_BOTTOM
         )
+        var idx = 256
         for (lmType in landmarks) {
             val pt = face.getLandmark(lmType)?.position
-            vec[idx++] = if (pt != null) (pt.x - safe.left) / w else 0.5f
-            vec[idx++] = if (pt != null) (pt.y - safe.top) / h else 0.5f
+            vec[idx++] = if (pt != null) (pt.x - box.left) / w else 0.5f
+            vec[idx++] = if (pt != null) (pt.y - box.top) / h else 0.5f
         }
         return normalizeL2(vec)
     }
@@ -314,6 +441,7 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
     @Synchronized
     private fun matchOrCreateFace(candidate: FloatArray): String {
         val db = dbHelper.writableDatabase
+        val threshold = if (tfliteInterpreter != null) TFLITE_THRESHOLD else FALLBACK_THRESHOLD
         var bestId: String? = null
         var bestSim = -1f
         var bestCount = 1
@@ -322,9 +450,9 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
         db.rawQuery("SELECT id, vector, sample_count FROM faces", null).use { c ->
             while (c.moveToNext()) {
                 val id = c.getString(0)
-                val raw = c.getString(1)
+                val stored = decodeVector(c.getString(1)) ?: continue
+                if (stored.size != candidate.size) continue
                 val count = c.getInt(2).coerceAtLeast(1)
-                val stored = decodeVector(raw) ?: continue
                 val sim = cosineSimilarity(candidate, stored)
                 if (sim > bestSim) {
                     bestSim = sim
@@ -335,7 +463,7 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
             }
         }
 
-        if (bestId != null && bestSim >= MATCH_THRESHOLD && bestVec != null) {
+        if (bestId != null && bestSim >= threshold && bestVec != null) {
             val updated = FloatArray(candidate.size) { i ->
                 (bestVec!![i] * bestCount + candidate[i]) / (bestCount + 1)
             }
@@ -348,8 +476,7 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
             return bestId!!
         }
 
-        val nextNum = countFaces(db) + 1
-        val newId = String.format(Locale.US, "f_%03d", nextNum)
+        val newId = nextFaceId(db)
         val cv = ContentValues().apply {
             put("id", newId)
             put("name", newId)
@@ -362,10 +489,15 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
         return newId
     }
 
-    private fun countFaces(db: SQLiteDatabase): Int {
-        db.rawQuery("SELECT COUNT(*) FROM faces", null).use { c ->
-            return if (c.moveToFirst()) c.getInt(0) else 0
+    private fun nextFaceId(db: SQLiteDatabase): String {
+        var maxNum = 0
+        db.rawQuery("SELECT id FROM faces", null).use { c ->
+            while (c.moveToNext()) {
+                val num = c.getString(0).removePrefix("f_").toIntOrNull() ?: 0
+                if (num > maxNum) maxNum = num
+            }
         }
+        return String.format(Locale.US, "f_%03d", maxNum + 1)
     }
 
     private fun decodeScaledBitmap(uri: Uri, maxDim: Int): Bitmap? {
@@ -419,7 +551,9 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
     }
 
     companion object {
-        private const val MATCH_THRESHOLD = 0.88f
+        private const val MODEL_ASSET_NAME = "mobilefacenet.tflite"
+        private const val TFLITE_THRESHOLD = 0.65f
+        private const val FALLBACK_THRESHOLD = 0.84f
 
         @Volatile
         private var instance: NanoCloudFaceEngine? = null
@@ -444,9 +578,8 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
             return dot
         }
 
-        private fun encodeVector(vec: FloatArray): String {
-            return vec.joinToString(",") { String.format(Locale.US, "%.4f", it) }
-        }
+        private fun encodeVector(vec: FloatArray): String =
+            vec.joinToString(",") { String.format(Locale.US, "%.4f", it) }
 
         private fun decodeVector(raw: String?): FloatArray? {
             if (raw.isNullOrBlank()) return null

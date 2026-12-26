@@ -19,6 +19,9 @@ class TelegramPacer {
     @Volatile
     private var floodUntil = 0L
 
+    @Volatile
+    private var lastSendAt = 0L
+
     val floodWaitSeconds: Int
         get() = ((floodUntil - System.currentTimeMillis()) / 1000L)
             .coerceAtLeast(0L)
@@ -51,11 +54,14 @@ class TelegramPacer {
 
     private fun takeToken(): Long {
         val now = System.currentTimeMillis()
+        val gapWait = MIN_GAP_MS - (now - lastSendAt)
+        if (gapWait > 0) return gapWait
         val elapsed = (now - lastRefillAt).coerceAtLeast(0)
         lastRefillAt = now
         tokens = (tokens + elapsed * TOKENS_PER_MS).coerceAtMost(BURST.toDouble())
         if (tokens >= 1.0) {
             tokens -= 1.0
+            lastSendAt = now
             return 0
         }
         return ((1.0 - tokens) / TOKENS_PER_MS).toLong().coerceAtLeast(MIN_WAIT_MS)
@@ -71,8 +77,10 @@ class TelegramPacer {
 
     private companion object {
         const val TAG = "TelegramPacer"
-        const val PER_MINUTE = 20
-        const val BURST = 5
+        // Tuned steady pacing prevents Telegram FloodWait stalls during large mobile backups.
+        const val PER_MINUTE = 14
+        const val BURST = 2
+        const val MIN_GAP_MS = 2_500L
         const val TOKENS_PER_MS = PER_MINUTE / 60_000.0
         const val MIN_WAIT_MS = 50L
         const val FALLBACK_SECONDS = 5

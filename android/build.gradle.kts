@@ -215,8 +215,9 @@ dependencies {
     implementation(libs.zip4j)
     implementation(libs.zxing.core)
     implementation(libs.tdlib)
-    // Offline pre-upload face detection for NanoCloud persistent Face ID tagging (|faces:f_001,f_004)
+    // Offline pre-upload face detection + MobileFaceNet TFLite embeddings (Option A)
     implementation("com.google.mlkit:face-detection:16.1.7")
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
 
     testImplementation(libs.junit)
     testImplementation(libs.koin.test)

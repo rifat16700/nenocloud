@@ -125,6 +125,9 @@ class TeleDriveApplication : Application(), SingletonImageLoader.Factory {
                     notes = person.notes
                 )
 
+            override fun mergePeople(sourceFaceId: String, targetFaceId: String): Boolean =
+                engine.mergeFaces(sourceFaceId, targetFaceId)
+
             override fun clearAll() = engine.clearAll()
         }
         startKoin {

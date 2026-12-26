@@ -273,6 +273,9 @@ interface FileDao {
     )
     suspend fun mediaNeedingFaceScan(): List<FileEntity>
 
+    @Query("SELECT * FROM files WHERE trashedAt IS NULL AND INSTR(COALESCE(manifestExtra, ''), :faceId) > 0")
+    suspend fun filesWithFace(faceId: String): List<FileEntity>
+
     @Query("UPDATE files SET iconFileId = :iconFileId WHERE id = :id")
     suspend fun setIconFileId(id: String, iconFileId: String?)
 

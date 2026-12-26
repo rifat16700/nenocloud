@@ -371,6 +371,7 @@ fun GalleryScreen(
     onOpenFile: (String, PreviewSequence) -> Unit,
     onOpenAlbum: (MediaAlbum) -> Unit = {},
     onOpenFolder: (String, String) -> Unit = { _, _ -> },
+    onOpenPersonProfile: (String) -> Unit = {},
     onBack: (() -> Unit)? = null,
     viewModel: GalleryViewModel = koinViewModel()
 ) {
@@ -931,9 +932,7 @@ fun GalleryScreen(
                                             scanningFaces = state.scanningFaces,
                                             onSelectFace = viewModel::selectFace,
                                             onRenameSelected = {
-                                                profileTarget = state.people.firstOrNull {
-                                                    it.id == state.selectedFaceId
-                                                }
+                                                state.selectedFaceId?.let(onOpenPersonProfile)
                                             },
                                             onScanFaces = viewModel::scanFacesNow
                                         )
@@ -1385,7 +1384,7 @@ private fun PeopleFilterStrip(
 }
 
 @Composable
-private fun PersonProfileDialog(
+internal fun PersonProfileDialog(
     person: FacePerson,
     onSave: (FacePerson) -> Unit,
     onDismiss: () -> Unit

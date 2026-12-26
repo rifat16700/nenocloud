@@ -876,6 +876,44 @@ class FileRepositoryImpl(
         return AppResult.Success(remoteFiles.size)
     }
 
+    override suspend fun ensurePersonDriveFolderId(faceId: String, personName: String): String? {
+        val chatId = activeChannel.id() ?: return null
+        val safeId = faceId.trim().replace(Regex("[^a-zA-Z0-9_-]"), "")
+        if (safeId.isEmpty()) return null
+        // Stable folder path keyed by Face ID so renaming never orphans client files.
+        return folderPathResolver.resolveOrCreate("$MANUAL_DRIVE_FOLDER_NAME/People/$safeId", chatId = chatId)
+    }
+
+    override suspend fun mergeFaceTags(sourceFaceId: String, targetFaceId: String): Int {
+        val src = sourceFaceId.trim()
+        val dst = targetFaceId.trim()
+        if (src.isEmpty() || dst.isEmpty() || src == dst) return 0
+        val affected = fileDao.filesWithFace(src)
+        val remoteIds = mutableListOf<String>()
+        var updated = 0
+        for (entity in affected) {
+            val extra = entity.manifestExtra
+                ?.let { raw -> runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() }
+                ?.toMutableMap()
+                ?: continue
+            val currentFaces = extra["faces"]?.toString()?.trim('"').orEmpty()
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            if (src !in currentFaces) continue
+            val merged = currentFaces.map { if (it == src) dst else it }.distinct()
+            extra["faces"] = JsonPrimitive(merged.joinToString(","))
+            fileDao.setManifestExtra(entity.id, JsonObject(extra).toString())
+            updated++
+            if (entity.messageId != null) remoteIds.add(entity.id)
+        }
+        if (remoteIds.isNotEmpty()) {
+            remoteIds.chunked(SQL_BATCH).forEach { fileDao.markPendingPublish(it) }
+            publishScheduler.kick()
+        }
+        return updated
+    }
+
     companion object {
         const val MANUAL_DRIVE_FOLDER_NAME = "NanoDrive"
         private const val MAX_FOLDER_DEPTH = 64

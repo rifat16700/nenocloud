@@ -34,6 +34,9 @@ sealed interface Route {
     ) : Route
 
     @Serializable
+    data class PersonProfile(val faceId: String) : Route
+
+    @Serializable
     /**
      * The fields besides [fileId] reproduce the grid's list, so paging sideways keeps the order the
      * user saw.

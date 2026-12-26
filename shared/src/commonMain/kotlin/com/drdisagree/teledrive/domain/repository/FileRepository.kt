@@ -175,4 +175,8 @@ interface FileRepository {
     suspend fun ensureManualDriveRootId(): String? = null
 
     suspend fun deleteAllBackedUpItems(): AppResult<Int> = AppResult.Success(0)
+
+    suspend fun ensurePersonDriveFolderId(faceId: String, personName: String): String? = null
+
+    suspend fun mergeFaceTags(sourceFaceId: String, targetFaceId: String): Int = 0
 }

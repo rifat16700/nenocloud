@@ -15,6 +15,7 @@ internal data class HomeMisc(
     val missing: List<AppPermission>,
     val activeDrive: DriveChannel?,
     val autoBackupEnabled: Boolean,
+    val allDeviceBackup: Boolean,
     val showArchivedSection: Boolean,
     val showHiddenSection: Boolean,
     val showRecentSection: Boolean,

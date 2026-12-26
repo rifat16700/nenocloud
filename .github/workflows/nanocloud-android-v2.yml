@@ -41,6 +41,16 @@ jobs:
           echo "TELEGRAM_API_ID length: ${#TELEGRAM_API_ID}"
           echo "TELEGRAM_API_HASH length: ${#TELEGRAM_API_HASH}"
 
+      - name: Download MobileFaceNet TFLite model (offline face recognition)
+        run: |
+          mkdir -p android/src/main/assets
+          curl -fsSL -o android/src/main/assets/mobilefacenet.tflite \
+            "https://raw.githubusercontent.com/sirius-ai/MobileFaceNet_TF/master/arch/pretrained_model/MobileFaceNet_9925_9680.tflite" \
+            || curl -fsSL -o android/src/main/assets/mobilefacenet.tflite \
+            "https://github.com/MCarlson/mobilefacenet-android/raw/master/app/src/main/assets/mobile_face_net.tflite" \
+            || echo "Notice: MobileFaceNet download skipped; falling back to aligned contrast descriptor."
+          ls -lh android/src/main/assets/ || true
+
       - name: Build NanoCloud Mobile v2 APK (arm64-v8a)
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}

@@ -19,6 +19,7 @@ import com.drdisagree.teledrive.presentation.copy.CopyDirection
 import com.drdisagree.teledrive.presentation.copy.CopyStatusScreen
 import com.drdisagree.teledrive.presentation.files.FilesScreen
 import com.drdisagree.teledrive.presentation.gallery.GalleryScreen
+import com.drdisagree.teledrive.presentation.gallery.PersonProfileScreen
 import com.drdisagree.teledrive.presentation.gallery.ARCHIVED_ALBUM_ID
 import com.drdisagree.teledrive.presentation.gallery.FAVORITES_ALBUM_ID
 import com.drdisagree.teledrive.presentation.gallery.HIDDEN_ALBUM_ID
@@ -235,9 +236,25 @@ fun AppNavHost(
                     },
                     onOpenFolder = { folderId, fileId ->
                         navController.navigateOnce(Route.Files(folderId, fileId))
+                    },
+                    onOpenPersonProfile = { faceId ->
+                        navController.navigateOnce(Route.PersonProfile(faceId))
                     }
                 )
             }
+        }
+        composable<Route.PersonProfile> { entry ->
+            val route = entry.toRoute<Route.PersonProfile>()
+            PersonProfileScreen(
+                faceId = route.faceId,
+                onOpenFile = { id, sequence ->
+                    navController.navigateOnce(sequence.routeFor(id))
+                },
+                onOpenClientDrive = { folderId ->
+                    navController.navigateOnce(Route.Drive(folderId))
+                },
+                onBack = { navController.popBackStackOnce() }
+            )
         }
         composable<Route.GalleryAlbum> {
             UnderBottomBar {
