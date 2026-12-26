@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.drdisagree.teledrive.core.common.AppError
 import com.drdisagree.teledrive.core.common.AppResult
+import com.drdisagree.teledrive.core.telegram.BundledTelegramCredentials
 import com.drdisagree.teledrive.core.telegram.CodeDeliveryChannel
 import com.drdisagree.teledrive.core.telegram.TelegramAuthState
 import com.drdisagree.teledrive.core.telegram.TelegramCredentials
@@ -61,7 +62,8 @@ class OnboardingViewModel(
             when (state) {
                 // Falling back from a QR wait means the token died, so the cached link is dropped.
                 is TelegramAuthState.WaitingForPhoneNumber -> when {
-                    current.step == OnboardingStep.API_CREDENTIALS && current.working ->
+                    (current.step == OnboardingStep.API_CREDENTIALS ||
+                            current.step == OnboardingStep.WELCOME) && current.working ->
                         current.copy(step = OnboardingStep.PHONE, working = false, error = null)
 
                     current.qrLink != null -> current.copy(working = false, qrLink = null)
@@ -142,7 +144,39 @@ class OnboardingViewModel(
     }
 
     fun start() {
-        _uiState.update { it.copy(step = OnboardingStep.API_CREDENTIALS, error = null) }
+        val bundled = BundledTelegramCredentials.current
+        if (bundled == null) {
+            _uiState.update { it.copy(step = OnboardingStep.API_CREDENTIALS, error = null) }
+            return
+        }
+        when (telegramAuthRepository.authState.value) {
+            is TelegramAuthState.WaitingForPhoneNumber -> {
+                _uiState.update {
+                    it.copy(step = OnboardingStep.PHONE, working = false, error = null)
+                }
+            }
+
+            is TelegramAuthState.Ready -> {
+                if (!platformCapabilities.requiresPermissions) {
+                    _uiState.update { it.copy(working = true, error = null) }
+                    viewModelScope.launch { loadOrCreateDrive() }
+                } else {
+                    _uiState.update {
+                        it.copy(step = OnboardingStep.PERMISSIONS, working = false, error = null)
+                    }
+                }
+            }
+
+            else -> {
+                runAction {
+                    val result = telegramAuthRepository.configure(bundled)
+                    if (result is AppResult.Success) {
+                        onAuthStateChanged(telegramAuthRepository.authState.value)
+                    }
+                    result
+                }
+            }
+        }
     }
 
     fun submitCredentials(apiIdText: String, apiHash: String) {

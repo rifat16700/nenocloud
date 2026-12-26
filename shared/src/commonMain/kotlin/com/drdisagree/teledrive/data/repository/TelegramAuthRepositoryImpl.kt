@@ -2,6 +2,7 @@ package com.drdisagree.teledrive.data.repository
 
 import com.drdisagree.teledrive.core.common.AppError
 import com.drdisagree.teledrive.core.common.AppResult
+import com.drdisagree.teledrive.core.telegram.BundledTelegramCredentials
 import com.drdisagree.teledrive.core.telegram.TelegramAuthState
 import com.drdisagree.teledrive.core.telegram.TelegramClient
 import com.drdisagree.teledrive.core.telegram.TelegramConnectionState
@@ -30,7 +31,10 @@ class TelegramAuthRepositoryImpl(
         telegramClient.connectionState
 
     override fun hasCredentials(): Flow<Boolean> = flow {
-        emit(settingsRepository.getTelegramCredentials() != null)
+        emit(
+            settingsRepository.getTelegramCredentials() != null ||
+                BundledTelegramCredentials.current != null
+        )
     }
 
     override suspend fun configure(credentials: TelegramCredentials): AppResult<Unit> {
@@ -48,6 +52,9 @@ class TelegramAuthRepositoryImpl(
 
     override suspend fun startFromStoredCredentials(): AppResult<Boolean> {
         val credentials = settingsRepository.getTelegramCredentials()
+            ?: BundledTelegramCredentials.current?.also {
+                settingsRepository.setTelegramCredentials(it)
+            }
             ?: return if (settingsRepository.hasStoredTelegramCredentials()) {
                 AppResult.Failure(AppError.InvalidApiCredentials)
             } else {

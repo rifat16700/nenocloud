@@ -9,9 +9,9 @@ import com.drdisagree.teledrive.core.common.AppNotifications
 import com.drdisagree.teledrive.core.common.SafeLog
 import com.drdisagree.teledrive.core.logging.DebugLogController
 import com.drdisagree.teledrive.core.proxy.ProxyFailover
+import com.drdisagree.teledrive.core.telegram.BundledTelegramCredentials
 import com.drdisagree.teledrive.core.telegram.ForegroundReconnector
 import com.drdisagree.teledrive.core.telegram.TelegramClient
-import com.drdisagree.teledrive.core.telegram.TelegramCredentials
 import com.drdisagree.teledrive.core.publish.PublishScheduler
 import com.drdisagree.teledrive.core.transfer.MaintenanceScheduler
 import com.drdisagree.teledrive.core.transfer.MediaStoreWatcher
@@ -79,6 +79,9 @@ class TeleDriveApplication : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         com.drdisagree.teledrive.presentation.LauncherIconController.init(this)
         SafeLog.verbose = BuildConfig.DEBUG
+        // Seed build-time Telegram API credentials synchronously before Koin/ViewModels initialize
+        // so onboarding never shows the manual API Access step.
+        BundledTelegramCredentials.set(BuildConfig.TELEGRAM_API_ID, BuildConfig.TELEGRAM_API_HASH)
         startKoin {
             androidContext(this@TeleDriveApplication)
             workManagerFactory()
@@ -108,10 +111,8 @@ class TeleDriveApplication : Application(), SingletonImageLoader.Factory {
             // Auto-inject TELEGRAM_API_ID/HASH from BuildConfig (GitHub Actions secrets) so login never prompts for keys.
             runCatching {
                 if (!settingsRepository.hasStoredTelegramCredentials()) {
-                    val envId = BuildConfig.TELEGRAM_API_ID.toIntOrNull()
-                    val envHash = BuildConfig.TELEGRAM_API_HASH.trim()
-                    if (envId != null && envId > 0 && envHash.length == 32) {
-                        settingsRepository.setTelegramCredentials(TelegramCredentials(envId, envHash))
+                    BundledTelegramCredentials.current?.let {
+                        settingsRepository.setTelegramCredentials(it)
                     }
                 }
             }

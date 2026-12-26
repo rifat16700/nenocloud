@@ -133,7 +133,7 @@ class AppViewModel(
         val prefs = settingsRepository.preferences.first()
         if (!prefs.autoBackupEnabled) return
         val chatId = prefs.storageChatId ?: return
-        if (channelRepository.backingUpFolders(chatId).isEmpty()) return
+        if (!prefs.allDeviceBackup && channelRepository.backingUpFolders(chatId).isEmpty()) return
         backupRepository.startBackup(BackupTrigger.SCHEDULED)
     }
 

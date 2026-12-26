@@ -105,6 +105,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.drdisagree.teledrive.core.permissions.AppPermission
 import com.drdisagree.teledrive.core.permissions.PermissionChecker
+import com.drdisagree.teledrive.core.telegram.BundledTelegramCredentials
 import com.drdisagree.teledrive.core.telegram.CodeDeliveryChannel
 import com.drdisagree.teledrive.domain.model.Country
 import com.drdisagree.teledrive.domain.model.DriveChannel
@@ -505,7 +506,8 @@ private fun StepHeader(step: OnboardingStep, modifier: Modifier = Modifier) {
     val capabilities = LocalPlatformCapabilities.current
     val counted = OnboardingStep.counted(
         includePermissions = capabilities.requiresPermissions,
-        includeBackup = capabilities.supportsAutoBackup
+        includeBackup = capabilities.supportsAutoBackup,
+        includeApiCredentials = BundledTelegramCredentials.current == null
     )
     val stepNumber = step.displayNumber(counted)
     val totalSteps = counted.size
