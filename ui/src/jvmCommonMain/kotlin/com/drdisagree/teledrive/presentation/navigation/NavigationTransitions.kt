@@ -126,6 +126,7 @@ object NavigationTransitions {
                     current.hasRoute(Route.Settings::class) -> true
 
             current.hasRoute(Route.Files::class) -> toRoute<Route.Files>().folderId == null
+            current.hasRoute(Route.Drive::class) -> toRoute<Route.Drive>().folderId == null
             else -> false
         }
     }

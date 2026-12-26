@@ -146,6 +146,10 @@ import com.drdisagree.teledrive.resources.rebuild_indexed_files
 import com.drdisagree.teledrive.resources.settings_add_another_folder
 import com.drdisagree.teledrive.resources.settings_all_device_backup
 import com.drdisagree.teledrive.resources.settings_all_device_backup_summary
+import com.drdisagree.teledrive.resources.settings_delete_all_backups_action
+import com.drdisagree.teledrive.resources.settings_delete_all_backups_confirm
+import com.drdisagree.teledrive.resources.settings_delete_all_backups_summary
+import com.drdisagree.teledrive.resources.settings_delete_all_backups_title
 import com.drdisagree.teledrive.resources.settings_gallery_normal_only
 import com.drdisagree.teledrive.resources.settings_gallery_normal_only_summary
 import com.drdisagree.teledrive.resources.settings_custom_app_name
@@ -567,6 +571,21 @@ private fun BackupSection(
     }
     var showIntervalDialog by remember { mutableStateOf(false) }
     var showSizeLimitDialog by remember { mutableStateOf(false) }
+    var confirmDeleteAllBackups by remember { mutableStateOf(false) }
+
+    if (confirmDeleteAllBackups) {
+        ConfirmDialog(
+            title = stringResource(Res.string.settings_delete_all_backups_title),
+            message = stringResource(Res.string.settings_delete_all_backups_confirm),
+            confirmLabel = stringResource(Res.string.settings_delete_all_backups_action),
+            destructive = true,
+            onConfirm = {
+                confirmDeleteAllBackups = false
+                viewModel.deleteAllBackedUpItems()
+            },
+            onDismiss = { confirmDeleteAllBackups = false }
+        )
+    }
 
     if (showIntervalDialog) {
         ChoiceDialog(
@@ -802,6 +821,15 @@ private fun BackupSection(
                 title = stringResource(Res.string.settings_add_another_folder),
                 subtitle = stringResource(Res.string.settings_choose_folder_device),
                 onClick = { onPickBackupFolder() }
+            )
+        }
+        add {
+            SettingsClickRow(
+                icon = Icons.Outlined.DeleteForever,
+                title = stringResource(Res.string.settings_delete_all_backups_title),
+                subtitle = stringResource(Res.string.settings_delete_all_backups_summary),
+                titleColor = MaterialTheme.colorScheme.error,
+                onClick = { confirmDeleteAllBackups = true }
             )
         }
     }

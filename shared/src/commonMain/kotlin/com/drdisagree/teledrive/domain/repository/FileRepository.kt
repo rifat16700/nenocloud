@@ -171,4 +171,8 @@ interface FileRepository {
     fun needsLocalCopyConsent(): Boolean
 
     suspend fun scanLocalMediaFaces(): Int = 0
+
+    suspend fun ensureManualDriveRootId(): String? = null
+
+    suspend fun deleteAllBackedUpItems(): AppResult<Int> = AppResult.Success(0)
 }

@@ -165,6 +165,40 @@ fun AppNavHost(
                 )
             }
         }
+        composable<Route.Drive> { entry ->
+            UnderBottomBar {
+                val driveRoute = entry.toRoute<Route.Drive>()
+                val isRoot = driveRoute.folderId == null
+                FilesScreen(
+                    focusFileId = driveRoute.focusFileId,
+                    onOpenFolder = { navController.navigateOnce(Route.Drive(it)) },
+                    onOpenCrumb = { folderId ->
+                        val route = Route.Drive(folderId)
+                        if (!navController.popBackStack(route, inclusive = false)) {
+                            navController.navigateOnce(route)
+                        }
+                    },
+                    onOpenFile = { id, sequence ->
+                        navController.navigateOnce(sequence.routeFor(id))
+                    },
+                    onOpenSearch = { navController.navigateOnce(Route.Search(folderId = driveRoute.folderId)) },
+                    onNewNote = { folderId ->
+                        navController.navigateOnce(Route.NoteEditor(folderId = folderId))
+                    },
+                    onEditNote = { fileId, title ->
+                        navController.navigateOnce(
+                            Route.NoteEditor(fileId = fileId, title = title)
+                        )
+                    },
+                    onBack = if (isRoot) null else ({ navController.popBackStackOnce() }),
+                    onReplaceFolder = { survivorId ->
+                        navController.navigate(Route.Drive(survivorId)) {
+                            popUpTo(driveRoute) { inclusive = true }
+                        }
+                    }
+                )
+            }
+        }
         composable<Route.Gallery> {
             UnderBottomBar {
                 val unfiledAlbumName = stringResource(Res.string.album_not_in_folder)

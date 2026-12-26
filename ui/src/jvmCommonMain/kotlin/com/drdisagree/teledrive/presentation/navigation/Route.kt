@@ -17,6 +17,12 @@ sealed interface Route {
     ) : Route
 
     @Serializable
+    data class Drive(
+        val folderId: String? = null,
+        val focusFileId: String? = null
+    ) : Route
+
+    @Serializable
     data object Gallery : Route
 
     @Serializable

@@ -917,6 +917,11 @@
     <string name="backup_folder_subtitle">%1$s \u00b7 Tap to remove</string>
     <string name="backup_interval_with_sweep">%1$s \u00b7 catch-up sweep</string>
     <string name="backup_paused">Backup is paused</string>
+    <string name="nav_drive">Drive</string>
+    <string name="settings_delete_all_backups_title">Delete all backed-up items</string>
+    <string name="settings_delete_all_backups_summary">Remove all uploaded files from Telegram and reset the backup index (local files stay on your phone)</string>
+    <string name="settings_delete_all_backups_confirm">This will permanently delete all uploaded items from your Telegram storage channel and clear the cloud index so you can start a fresh backup. Your local phone files will not be touched.</string>
+    <string name="settings_delete_all_backups_action">Delete all</string>
     <string name="settings_all_device_backup">All device backup</string>
     <string name="settings_all_device_backup_summary">Back up all device folders including WhatsApp, Downloads, Documents, Audio, and hidden folders</string>
     <string name="settings_gallery_normal_only">Show only normal gallery in Photos</string>

@@ -222,6 +222,20 @@ class SettingsViewModel(
         _messages.tryEmit(UiText.Resource(Res.string.settings_free_up_none))
     }
 
+    fun deleteAllBackedUpItems() {
+        viewModelScope.launch {
+            when (val result = fileRepository.deleteAllBackedUpItems()) {
+                is AppResult.Success -> _messages.tryEmit(
+                    UiText.Plain(
+                        if (result.value > 0) "Deleted ${result.value} backed-up item(s). Ready for a fresh backup."
+                        else "No backed-up items found to delete."
+                    )
+                )
+                is AppResult.Failure -> _messages.tryEmit(result.error.toUiText())
+            }
+        }
+    }
+
     fun freeUpSpace() {
         if (!fileRepository.needsLocalCopyConsent()) {
             spaceCleanupScheduler.freeUpSpace()

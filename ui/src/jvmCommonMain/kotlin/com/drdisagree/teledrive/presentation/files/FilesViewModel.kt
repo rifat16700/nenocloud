@@ -58,6 +58,7 @@ import com.drdisagree.teledrive.resources.files_queued_partial
 import com.drdisagree.teledrive.resources.files_kept_offline_copies
 import com.drdisagree.teledrive.resources.files_removed_local_copies
 import com.drdisagree.teledrive.resources.files_root_name
+import com.drdisagree.teledrive.resources.nav_drive
 import com.drdisagree.teledrive.resources.files_share_needs_local
 import com.drdisagree.teledrive.resources.files_sync_result
 import com.drdisagree.teledrive.resources.message_folder_deleted
@@ -110,7 +111,25 @@ class FilesViewModel(
     private val mergedFolders: MergedFolders
 ) : ViewModel() {
 
-    private val folderId: String? = savedStateHandle.toRoute<Route.Files>().folderId
+    private val driveRoute: Route.Drive? = runCatching {
+        savedStateHandle.toRoute<Route.Drive>()
+    }.getOrNull()
+    private val isManualDrive: Boolean = driveRoute != null
+    private val initialFolderId: String? = driveRoute?.folderId
+        ?: runCatching { savedStateHandle.toRoute<Route.Files>().folderId }.getOrNull()
+    private val activeFolderId = MutableStateFlow(initialFolderId)
+    @Volatile
+    private var manualDriveRootId: String? = null
+
+    init {
+        if (isManualDrive && initialFolderId == null) {
+            viewModelScope.launch {
+                val root = fileRepository.ensureManualDriveRootId()
+                manualDriveRootId = root
+                activeFolderId.value = root
+            }
+        }
+    }
 
     val listPosition = ListPosition(savedStateHandle)
 
@@ -174,12 +193,14 @@ class FilesViewModel(
         }
     }
 
-    private val currentFolder: Flow<DriveFolder?> = folderFlow()
+    private val currentFolder: Flow<DriveFolder?> = activeFolderId.flatMapLatest { id ->
+        id?.let { fileRepository.observeFolder(it) } ?: flowOf(null)
+    }
 
     private val querySpec: Flow<FileQuerySpec> =
-        combine(settingsRepository.preferences, currentFolder) { prefs, folder ->
+        combine(settingsRepository.preferences, currentFolder, activeFolderId) { prefs, folder, id ->
             FileQuerySpec(
-                folderId = folderId,
+                folderId = id,
                 filterByFolder = true,
                 showHidden = folder?.isHidden == true,
                 showArchived = folder?.isArchived == true,
@@ -216,23 +237,34 @@ class FilesViewModel(
         selectionCapabilities,
         folderSelection,
         currentFolder,
-        combine(settingsRepository.preferences, currentFolder) { prefs, folder ->
-            prefs to folder
-        }.flatMapLatest { (prefs, folder) ->
+        combine(settingsRepository.preferences, currentFolder, activeFolderId) { prefs, folder, id ->
+            Triple(prefs, folder, id)
+        }.flatMapLatest { (prefs, folder, id) ->
             fileRepository.observeFolders(
-                parentId = folderId,
+                parentId = id,
                 showHidden = folder?.isHidden == true,
                 showArchived = folder?.isArchived == true,
                 sortField = prefs.sortField,
                 sortDirection = prefs.sortDirection
-            )
+            ).map { list ->
+                if (!isManualDrive && id == null) {
+                    list.filterNot { it.parentId == null && it.name.equals("NanoDrive", ignoreCase = true) }
+                } else {
+                    list
+                }
+            }
         }
     ) { prefs: UserPreferences, selectionState, selectedFolders, folder, folders ->
         val (selected, capabilities) = selectionState
+        val id = activeFolderId.value
+        val atManualRoot = isManualDrive && (id == null || id == manualDriveRootId)
         FilesUiState(
-            folderId = folderId,
-            folderName = folder?.name?.let(UiText::Plain)
-                ?: UiText.Resource(Res.string.files_root_name),
+            folderId = id,
+            folderName = when {
+                atManualRoot -> UiText.Resource(Res.string.nav_drive)
+                else -> folder?.name?.let(UiText::Plain)
+                    ?: UiText.Resource(Res.string.files_root_name)
+            },
             breadcrumbs = breadcrumbsFor(folder),
             folders = folders,
             selection = selected,
@@ -243,7 +275,7 @@ class FilesViewModel(
             sortDirection = prefs.sortDirection,
             showHidden = prefs.showHiddenFiles,
             loaded = true,
-            folderGone = folderId != null && (folder == null || folder.isTrashed),
+            folderGone = id != null && !atManualRoot && (folder == null || folder.isTrashed),
             capabilities = capabilities
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FilesUiState())
@@ -251,7 +283,7 @@ class FilesViewModel(
     private var folderGoneNoticed = false
 
     suspend fun onFolderGone(): String? {
-        val survivor = folderId
+        val survivor = activeFolderId.value
             ?.let(mergedFolders::survivorOf)
             ?.takeIf { id -> fileRepository.getFolder(id)?.isTrashed == false }
         if (!folderGoneNoticed) {
@@ -266,19 +298,23 @@ class FilesViewModel(
         return survivor
     }
 
-    private fun folderFlow(): Flow<DriveFolder?> =
-        folderId?.let { fileRepository.observeFolder(it) }
-            ?: MutableStateFlow<DriveFolder?>(null)
-
     private suspend fun breadcrumbsFor(folder: DriveFolder?): List<FolderCrumb> {
         val trail = ArrayDeque<FolderCrumb>()
         var current = folder
         var guard = 0
         while (current != null && guard++ < MAX_BREADCRUMB_DEPTH) {
+            if (isManualDrive && current.parentId == null && current.name.equals("NanoDrive", ignoreCase = true)) {
+                break
+            }
             trail.addFirst(FolderCrumb(current.id, UiText.Plain(current.name)))
             current = current.parentId?.let { fileRepository.getFolder(it) }
         }
-        trail.addFirst(FolderCrumb(null, UiText.Resource(Res.string.files_root_name)))
+        trail.addFirst(
+            FolderCrumb(
+                null,
+                UiText.Resource(if (isManualDrive) Res.string.nav_drive else Res.string.files_root_name)
+            )
+        )
         return trail.toList()
     }
 
@@ -367,7 +403,7 @@ class FilesViewModel(
 
     fun createFolder(name: String) {
         viewModelScope.launch {
-            when (val result = fileRepository.createFolder(folderId, name)) {
+            when (val result = fileRepository.createFolder(activeFolderId.value, name)) {
                 is AppResult.Success -> Unit
                 is AppResult.Failure -> _messages.tryEmit(result.error.toUiText())
             }
@@ -560,7 +596,7 @@ class FilesViewModel(
 
     fun paste() {
         val items = clipboard.take() ?: return
-        move(items.fileIds, items.folderIds, folderId)
+        move(items.fileIds, items.folderIds, activeFolderId.value)
     }
 
     private fun move(ids: List<String>, folderIds: List<String>, targetFolderId: String?) {
@@ -680,7 +716,7 @@ class FilesViewModel(
     private val _folderConflict = MutableStateFlow<FolderConflict?>(null)
     val folderConflict: StateFlow<FolderConflict?> = _folderConflict.asStateFlow()
 
-    fun importAndUpload(uris: List<String>, target: String? = folderId) {
+    fun importAndUpload(uris: List<String>, target: String? = activeFolderId.value) {
         if (uris.isEmpty()) return
         importScope.launch {
             val sources = uris.flatMap { uri -> fileImporter.expand(uri) }

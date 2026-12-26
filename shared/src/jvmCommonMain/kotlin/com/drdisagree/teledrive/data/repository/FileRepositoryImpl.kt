@@ -830,6 +830,7 @@ class FileRepositoryImpl(
         val recognizer = FaceRecognitionBridge.recognizer ?: return 0
         val pending = fileDao.mediaNeedingFaceScan()
         var tagged = 0
+        val remoteTaggedIds = mutableListOf<String>()
         for (entity in pending) {
             val localPath = entity.localPath ?: continue
             if (!File(localPath).exists()) continue
@@ -842,12 +843,40 @@ class FileRepositoryImpl(
                 ?: mutableMapOf()
             existingExtra["faces"] = JsonPrimitive(faceIds.joinToString(","))
             fileDao.setManifestExtra(entity.id, JsonObject(existingExtra).toString())
-            if (faceIds.isNotEmpty()) tagged++
+            if (faceIds.isNotEmpty()) {
+                tagged++
+                if (entity.messageId != null) remoteTaggedIds.add(entity.id)
+            }
+        }
+        // Push newly discovered Face IDs into Telegram captions of already-uploaded files.
+        if (remoteTaggedIds.isNotEmpty()) {
+            remoteTaggedIds.chunked(SQL_BATCH).forEach { fileDao.markPendingPublish(it) }
+            publishScheduler.kick()
         }
         return tagged
     }
 
+    override suspend fun ensureManualDriveRootId(): String? {
+        val chatId = activeChannel.id() ?: return null
+        return folderPathResolver.resolveOrCreate(MANUAL_DRIVE_FOLDER_NAME, chatId = chatId)
+    }
+
+    override suspend fun deleteAllBackedUpItems(): AppResult<Int> {
+        val chatId = activeChannel.id() ?: return AppResult.Success(0)
+        val remoteFiles = fileDao.filesWithRemote().filter { it.chatId == chatId }
+        if (remoteFiles.isEmpty()) return AppResult.Success(0)
+        val messageIds = remoteFiles.mapNotNull { it.messageId }.distinct()
+        messageIds.chunked(100).forEach { batch ->
+            runCatching { telegramClient.deleteMessages(chatId, batch) }
+        }
+        remoteFiles.map { it.id }.chunked(SQL_BATCH).forEach { batch ->
+            fileDao.deleteByIds(batch)
+        }
+        return AppResult.Success(remoteFiles.size)
+    }
+
     companion object {
+        const val MANUAL_DRIVE_FOLDER_NAME = "NanoDrive"
         private const val MAX_FOLDER_DEPTH = 64
         private const val SQL_BATCH = 500
         private const val FOLDER_SEARCH_LIMIT = 200
