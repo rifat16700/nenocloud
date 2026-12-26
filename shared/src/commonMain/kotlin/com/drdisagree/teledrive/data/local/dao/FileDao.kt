@@ -261,6 +261,18 @@ interface FileDao {
     @Query("UPDATE files SET contentHash = :contentHash WHERE id = :id")
     suspend fun setContentHash(id: String, contentHash: String)
 
+    @Query("UPDATE files SET manifestExtra = :manifestExtra WHERE id = :id")
+    suspend fun setManifestExtra(id: String, manifestExtra: String?)
+
+    @Query(
+        """SELECT * FROM files
+           WHERE trashedAt IS NULL
+             AND localPath IS NOT NULL
+             AND category IN ('IMAGE', 'VIDEO')
+             AND (manifestExtra IS NULL OR manifestExtra NOT LIKE '%"faces"%')"""
+    )
+    suspend fun mediaNeedingFaceScan(): List<FileEntity>
+
     @Query("UPDATE files SET iconFileId = :iconFileId WHERE id = :id")
     suspend fun setIconFileId(id: String, iconFileId: String?)
 

@@ -9,6 +9,8 @@ import androidx.paging.cachedIn
 import androidx.paging.map
 import com.drdisagree.teledrive.core.common.AppError
 import com.drdisagree.teledrive.core.common.AppResult
+import com.drdisagree.teledrive.core.media.FacePerson
+import com.drdisagree.teledrive.core.media.FaceRecognitionBridge
 import com.drdisagree.teledrive.core.files.NaturalOrder
 import com.drdisagree.teledrive.domain.model.DriveFile
 import com.drdisagree.teledrive.domain.model.DriveFolder
@@ -46,8 +48,10 @@ import com.drdisagree.teledrive.resources.Res
 import com.drdisagree.teledrive.resources.files_cut_count
 import com.drdisagree.teledrive.resources.files_queued_for_download
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -101,6 +105,9 @@ class GalleryViewModel(
     }
 
     private val tab = MutableStateFlow(GalleryTab.ALL)
+    private val selectedFaceId = MutableStateFlow<String?>(null)
+    private val people = MutableStateFlow<List<FacePerson>>(emptyList())
+    private val scanningFaces = MutableStateFlow(false)
     private val sort = settingsRepository.preferences
         .map { it.gallerySortField to it.gallerySortDirection }
         .distinctUntilChanged()
@@ -117,8 +124,9 @@ class GalleryViewModel(
     private val spec: Flow<FileQuerySpec> = combine(
         tab,
         sort,
-        settingsRepository.preferences
-    ) { currentTab, (field, direction), prefs ->
+        settingsRepository.preferences,
+        selectedFaceId
+    ) { currentTab, (field, direction), prefs, activeFaceId ->
         FileQuerySpec(
             folderId = albumFolderId,
             filterByFolder = isAlbumView && !favorites && collection == null,
@@ -140,7 +148,8 @@ class GalleryViewModel(
             sortField = field,
             sortDirection = direction,
             galleryNormalOnly = !isAlbumView && !favorites && collection == null &&
-                prefs.galleryNormalFoldersOnly
+                prefs.galleryNormalFoldersOnly,
+            faceId = activeFaceId
         )
     }.distinctUntilChanged()
 
@@ -249,6 +258,14 @@ class GalleryViewModel(
             }
         }
 
+    private val faceUiState = combine(people, selectedFaceId, scanningFaces) { list, active, scanning ->
+        Triple(list, active, scanning)
+    }
+
+    init {
+        refreshPeople()
+    }
+
     val uiState: StateFlow<GalleryUiState> = combine(
         tab,
         sort,
@@ -258,11 +275,13 @@ class GalleryViewModel(
             .distinctUntilChanged(),
         combine(
             albumsWithFavorites,
-            settingsRepository.preferences.map { it.galleryViewMode }.distinctUntilChanged()
-        ) { albumList, mode -> albumList to mode }
+            settingsRepository.preferences.map { it.galleryViewMode }.distinctUntilChanged(),
+            faceUiState
+        ) { albumList, mode, faceState -> Triple(albumList, mode, faceState) }
     ) { currentTab, (field, direction), selectionState, sizes, extras ->
         val (selected, capabilities) = selectionState
-        val (albumList, mode) = extras
+        val (albumList, mode, faceState) = extras
+        val (peopleList, activeFaceId, isScanningFaces) = faceState
         val (gridSize, albumGridSize) = sizes
         GalleryUiState(
             tab = currentTab,
@@ -276,7 +295,10 @@ class GalleryViewModel(
             sortDirection = direction,
             selection = selected,
             capabilities = capabilities,
-            loaded = true
+            loaded = true,
+            people = peopleList,
+            selectedFaceId = activeFaceId,
+            scanningFaces = isScanningFaces
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GalleryUiState())
 
@@ -316,12 +338,62 @@ class GalleryViewModel(
     fun refresh() {
         if (_refreshing.value) return
         _refreshing.update { true }
+        refreshPeople()
         viewModelScope.launch {
             val startedAt = System.currentTimeMillis()
             syncRepository.fullResync()
             val elapsed = System.currentTimeMillis() - startedAt
             if (elapsed < MIN_REFRESH_VISIBLE_MS) delay((MIN_REFRESH_VISIBLE_MS - elapsed).milliseconds)
             _refreshing.update { false }
+        }
+    }
+
+    fun selectFace(faceId: String?) {
+        clearSelection()
+        selectedFaceId.update { current ->
+            if (faceId == null || current == faceId) null else faceId
+        }
+    }
+
+    fun renameFace(faceId: String, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val renamed = withContext(Dispatchers.IO) {
+                FaceRecognitionBridge.recognizer?.renamePerson(faceId, clean) == true
+            }
+            if (renamed) {
+                refreshPeople()
+                _messages.tryEmit(UiText.Plain("Renamed person to $clean"))
+            }
+        }
+    }
+
+    fun scanFacesNow() {
+        if (scanningFaces.value) return
+        scanningFaces.value = true
+        viewModelScope.launch {
+            val tagged = withContext(Dispatchers.IO) {
+                runCatching { fileRepository.scanLocalMediaFaces() }.getOrDefault(0)
+            }
+            refreshPeople()
+            scanningFaces.value = false
+            _messages.tryEmit(
+                UiText.Plain(
+                    if (tagged > 0) "Face scan finished: tagged $tagged item(s)"
+                    else "Face scan complete: no new faces found"
+                )
+            )
+        }
+    }
+
+    private fun refreshPeople() {
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) {
+                runCatching { FaceRecognitionBridge.recognizer?.listPeople().orEmpty() }
+                    .getOrDefault(emptyList())
+            }
+            people.value = list
         }
     }
 

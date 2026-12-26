@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -63,6 +65,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -102,6 +105,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import com.drdisagree.teledrive.core.media.FacePerson
 import com.drdisagree.teledrive.domain.model.FileSortField
 import com.drdisagree.teledrive.domain.model.MediaAlbum
 import com.drdisagree.teledrive.domain.model.ViewMode
@@ -370,8 +374,22 @@ fun GalleryScreen(
     var confirmTrash by remember { mutableStateOf(false) }
     var showSelectionOverflow by remember { mutableStateOf(false) }
     var showMovePicker by remember { mutableStateOf(false) }
+    var renameFaceTarget by remember { mutableStateOf<FacePerson?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val renameTarget by viewModel.renameTarget.collectAsStateWithLifecycle()
+
+    renameFaceTarget?.let { person ->
+        RenameDialog(
+            title = "Rename person (${person.id})",
+            initialValue = person.name,
+            confirmLabel = stringResource(Res.string.common_rename),
+            onConfirm = { newName ->
+                renameFaceTarget = null
+                viewModel.renameFace(person.id, newName)
+            },
+            onDismiss = { renameFaceTarget = null }
+        )
+    }
 
     CollectSnackbarMessages(viewModel.messages, snackbarHostState)
 
@@ -897,10 +915,26 @@ fun GalleryScreen(
                                 enter = expandVertically() + fadeIn(),
                                 exit = shrinkVertically() + fadeOut()
                             ) {
-                                GalleryTabSelector(
-                                    selected = state.tab,
-                                    onSelect = viewModel::setTab
-                                )
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    GalleryTabSelector(
+                                        selected = state.tab,
+                                        onSelect = viewModel::setTab
+                                    )
+                                    if (state.tab != GalleryTab.ALBUMS) {
+                                        PeopleFilterStrip(
+                                            people = state.people,
+                                            selectedFaceId = state.selectedFaceId,
+                                            scanningFaces = state.scanningFaces,
+                                            onSelectFace = viewModel::selectFace,
+                                            onRenameSelected = {
+                                                renameFaceTarget = state.people.firstOrNull {
+                                                    it.id == state.selectedFaceId
+                                                }
+                                            },
+                                            onScanFaces = viewModel::scanFacesNow
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1284,3 +1318,64 @@ fun GalleryScreen(
 }
 
 private const val TAB_SCROLL_THRESHOLD = 6f
+
+@Composable
+private fun PeopleFilterStrip(
+    people: List<FacePerson>,
+    selectedFaceId: String?,
+    scanningFaces: Boolean,
+    onSelectFace: (String?) -> Unit,
+    onRenameSelected: () -> Unit,
+    onScanFaces: () -> Unit
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        if (people.isNotEmpty()) {
+            item(key = "face_all") {
+                FilterChip(
+                    selected = selectedFaceId == null,
+                    onClick = { onSelectFace(null) },
+                    label = { Text("All faces", maxLines = 1) }
+                )
+            }
+            items(people, key = { it.id }) { person ->
+                FilterChip(
+                    selected = selectedFaceId == person.id,
+                    onClick = { onSelectFace(person.id) },
+                    label = { Text("${person.name} (${person.sampleCount})", maxLines = 1) }
+                )
+            }
+            if (selectedFaceId != null) {
+                item(key = "face_rename") {
+                    FilterChip(
+                        selected = false,
+                        onClick = onRenameSelected,
+                        leadingIcon = {
+                            Icon(
+                                Icons.Filled.DriveFileRenameOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text("Rename", maxLines = 1) }
+                    )
+                }
+            }
+        }
+        item(key = "face_scan") {
+            FilterChip(
+                selected = scanningFaces,
+                onClick = { if (!scanningFaces) onScanFaces() },
+                label = {
+                    Text(
+                        if (scanningFaces) "Scanning faces..." else "Scan faces",
+                        maxLines = 1
+                    )
+                }
+            )
+        }
+    }
+}

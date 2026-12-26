@@ -1,5 +1,6 @@
 package com.drdisagree.teledrive.presentation.gallery
 
+import com.drdisagree.teledrive.core.media.FacePerson
 import com.drdisagree.teledrive.domain.model.FileSortField
 import com.drdisagree.teledrive.domain.model.MediaAlbum
 import com.drdisagree.teledrive.domain.model.SortDirection
@@ -18,7 +19,10 @@ data class GalleryUiState(
     val capabilities: SelectionCapabilities = SelectionCapabilities(),
     val sortField: FileSortField = FileSortField.DATE_TAKEN,
     val sortDirection: SortDirection = SortDirection.DESCENDING,
-    val selection: Set<String> = emptySet()
+    val selection: Set<String> = emptySet(),
+    val people: List<FacePerson> = emptyList(),
+    val selectedFaceId: String? = null,
+    val scanningFaces: Boolean = false
 ) {
     val selectionMode: Boolean get() = selection.isNotEmpty()
     val allSelectedFavorite: Boolean get() = selectionMode && !capabilities.anyUnfavorited

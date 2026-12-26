@@ -11,7 +11,13 @@ import com.drdisagree.teledrive.core.files.FileImporter
 import com.drdisagree.teledrive.core.files.Hashing
 import com.drdisagree.teledrive.core.files.LocalCopyDeleter
 import com.drdisagree.teledrive.core.files.PartialDownload
+import com.drdisagree.teledrive.core.media.FaceRecognitionBridge
 import com.drdisagree.teledrive.core.media.ThumbnailStore
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import com.drdisagree.teledrive.core.telegram.TelegramClient
 import com.drdisagree.teledrive.core.telegram.TelegramDownloadEvent
 import com.drdisagree.teledrive.core.telegram.TelegramException
@@ -169,6 +175,29 @@ class TransferExecutor(
             supersededMessageId = supersededMessageId
         )
 
+        // Detect faces offline before upload and store comma-separated persistent IDs in both
+        // Room (manifestExtra) and the Telegram caption JSON ("faces": "f_001,f_004").
+        val existingExtra: Map<String, JsonElement> = entity.manifestExtra
+            ?.let { raw -> runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() }
+            .orEmpty()
+        val isVisualMedia = entity.mimeType.startsWith("image/", ignoreCase = true) ||
+            entity.mimeType.startsWith("video/", ignoreCase = true)
+        val detectedFaceIds = if (isVisualMedia) {
+            runCatching {
+                FaceRecognitionBridge.recognizer?.detectFaceIds(localPath, entity.mimeType).orEmpty()
+            }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val extraMap: Map<String, JsonElement> = if (detectedFaceIds.isNotEmpty()) {
+            val merged = existingExtra.toMutableMap()
+            merged["faces"] = JsonPrimitive(detectedFaceIds.joinToString(","))
+            fileDao.setManifestExtra(entity.id, JsonObject(merged).toString())
+            merged
+        } else {
+            existingExtra
+        }
+
         val manifest = RemoteFileManifest(
             fileId = entity.id,
             name = entity.name,
@@ -184,7 +213,8 @@ class TransferExecutor(
             modifiedAt = entity.modifiedAt,
             width = entity.width,
             height = entity.height,
-            durationMs = entity.durationMs
+            durationMs = entity.durationMs,
+            extra = extraMap
         )
         val caption = manifestCodec.encode(manifest)
 

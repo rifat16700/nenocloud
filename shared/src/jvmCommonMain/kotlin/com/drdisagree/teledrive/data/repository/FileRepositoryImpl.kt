@@ -18,7 +18,12 @@ import com.drdisagree.teledrive.core.files.Markdown
 import com.drdisagree.teledrive.core.files.MimeTypes
 import com.drdisagree.teledrive.core.files.NaturalOrder
 import com.drdisagree.teledrive.core.files.NoteStore
+import com.drdisagree.teledrive.core.media.FaceRecognitionBridge
 import com.drdisagree.teledrive.core.media.MediaMetadataExtractor
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import com.drdisagree.teledrive.core.publish.PublishScheduler
 import com.drdisagree.teledrive.core.telegram.TelegramClient
 import com.drdisagree.teledrive.core.telegram.TelegramDownloadEvent
@@ -819,6 +824,27 @@ class FileRepositoryImpl(
         }
         gone.chunked(SQL_BATCH).forEach { batch -> fileDao.clearLocalPaths(batch.map { it.id }) }
         return AppResult.Success(LocalCleanup(gone.size, keptOffline = kept.size))
+    }
+
+    override suspend fun scanLocalMediaFaces(): Int {
+        val recognizer = FaceRecognitionBridge.recognizer ?: return 0
+        val pending = fileDao.mediaNeedingFaceScan()
+        var tagged = 0
+        for (entity in pending) {
+            val localPath = entity.localPath ?: continue
+            if (!File(localPath).exists()) continue
+            val faceIds = runCatching {
+                recognizer.detectFaceIds(localPath, entity.mimeType)
+            }.getOrDefault(emptyList())
+            val existingExtra = entity.manifestExtra
+                ?.let { raw -> runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() }
+                ?.toMutableMap()
+                ?: mutableMapOf()
+            existingExtra["faces"] = JsonPrimitive(faceIds.joinToString(","))
+            fileDao.setManifestExtra(entity.id, JsonObject(existingExtra).toString())
+            if (faceIds.isNotEmpty()) tagged++
+        }
+        return tagged
     }
 
     companion object {

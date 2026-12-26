@@ -2,6 +2,8 @@ package com.drdisagree.teledrive
 
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.net.Uri
+import java.io.File
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -9,7 +11,11 @@ import com.drdisagree.teledrive.core.common.AppNotifications
 import com.drdisagree.teledrive.core.common.SafeLog
 import com.drdisagree.teledrive.core.logging.DebugLogController
 import com.drdisagree.teledrive.core.proxy.ProxyFailover
+import com.drdisagree.teledrive.core.media.FacePerson
+import com.drdisagree.teledrive.core.media.FaceRecognitionBridge
+import com.drdisagree.teledrive.core.media.FaceRecognizer
 import com.drdisagree.teledrive.core.telegram.BundledTelegramCredentials
+import com.nanocloud.NanoCloudFaceEngine
 import com.drdisagree.teledrive.core.telegram.ForegroundReconnector
 import com.drdisagree.teledrive.core.telegram.TelegramClient
 import com.drdisagree.teledrive.core.publish.PublishScheduler
@@ -82,6 +88,19 @@ class TeleDriveApplication : Application(), SingletonImageLoader.Factory {
         // Seed build-time Telegram API credentials synchronously before Koin/ViewModels initialize
         // so onboarding never shows the manual API Access step.
         BundledTelegramCredentials.set(BuildConfig.TELEGRAM_API_ID, BuildConfig.TELEGRAM_API_HASH)
+        // Register offline ML Kit face recognition bridge for pre-upload tagging & Gallery People chips.
+        FaceRecognitionBridge.recognizer = object : FaceRecognizer {
+            private val engine by lazy { NanoCloudFaceEngine.getInstance(this@TeleDriveApplication) }
+
+            override suspend fun detectFaceIds(localPath: String, mimeType: String): List<String> =
+                engine.detectAndAssignFaceIdsForMedia(Uri.fromFile(File(localPath)), mimeType)
+
+            override fun listPeople(): List<FacePerson> =
+                engine.listProfiles().map { FacePerson(it.id, it.name, it.sampleCount) }
+
+            override fun renamePerson(faceId: String, displayName: String): Boolean =
+                engine.renameFace(faceId, displayName)
+        }
         startKoin {
             androidContext(this@TeleDriveApplication)
             workManagerFactory()

@@ -148,6 +148,10 @@ object FileQueryBuilder {
             where.append(" AND name LIKE ? ESCAPE '\\'")
             args.add("%.${escapeLike(it)}")
         }
+        spec.faceId?.takeIf { it.isNotBlank() }?.let { fid ->
+            where.append(" AND manifestExtra LIKE ? ESCAPE '\\'")
+            args.add("%${escapeLike(fid)}%")
+        }
         spec.minSizeBytes?.let {
             where.append(" AND sizeBytes >= ?")
             args.add(it)

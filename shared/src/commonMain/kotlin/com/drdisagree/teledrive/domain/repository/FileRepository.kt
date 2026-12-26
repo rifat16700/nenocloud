@@ -169,4 +169,6 @@ interface FileRepository {
     suspend fun freeUpSpace(): AppResult<LocalCleanup>
 
     fun needsLocalCopyConsent(): Boolean
+
+    suspend fun scanLocalMediaFaces(): Int = 0
 }

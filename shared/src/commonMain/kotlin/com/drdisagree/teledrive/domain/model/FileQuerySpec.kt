@@ -21,5 +21,6 @@ data class FileQuerySpec(
     val showArchived: Boolean = false,
     val sortField: FileSortField = FileSortField.NAME,
     val sortDirection: SortDirection = SortDirection.ASCENDING,
-    val galleryNormalOnly: Boolean = false
+    val galleryNormalOnly: Boolean = false,
+    val faceId: String? = null
 )
