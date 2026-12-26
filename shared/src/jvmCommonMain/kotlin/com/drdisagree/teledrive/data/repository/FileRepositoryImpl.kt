@@ -872,6 +872,7 @@ class FileRepositoryImpl(
         remoteFiles.map { it.id }.chunked(SQL_BATCH).forEach { batch ->
             fileDao.deleteByIds(batch)
         }
+        runCatching { FaceRecognitionBridge.recognizer?.clearAll() }
         return AppResult.Success(remoteFiles.size)
     }
 

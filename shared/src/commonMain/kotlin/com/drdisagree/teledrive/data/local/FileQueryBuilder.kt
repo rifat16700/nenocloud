@@ -149,8 +149,9 @@ object FileQueryBuilder {
             args.add("%.${escapeLike(it)}")
         }
         spec.faceId?.takeIf { it.isNotBlank() }?.let { fid ->
-            where.append(" AND manifestExtra LIKE ? ESCAPE '\\'")
-            args.add("%${escapeLike(fid)}%")
+            // Use SQLite INSTR so underscores inside IDs like f_001 are matched literally.
+            where.append(" AND INSTR(COALESCE(manifestExtra, ''), ?) > 0")
+            args.add(fid)
         }
         spec.minSizeBytes?.let {
             where.append(" AND sizeBytes >= ?")
@@ -191,8 +192,13 @@ object FileQueryBuilder {
             trees += folderTree("archived_folders", "isArchived")
             where.append(notUnder("archived_folders"))
         }
-        // Keep Photos timeline focused on native gallery folders while Files shows all backups.
-        if (spec.galleryNormalOnly && !spec.hiddenOnly && !spec.archivedOnly && !spec.showHidden) {
+        // Keep Photos timeline focused on native gallery folders unless filtering by a specific person.
+        if (spec.galleryNormalOnly &&
+            spec.faceId.isNullOrBlank() &&
+            !spec.hiddenOnly &&
+            !spec.archivedOnly &&
+            !spec.showHidden
+        ) {
             trees += "normal_gallery_folders(id) AS (" +
                     "SELECT id FROM folders WHERE parentId IS NULL " +
                     "AND LOWER(name) IN ('dcim', 'pictures', 'movies', 'camera', 'screenshots', 'photos', 'videos') " +

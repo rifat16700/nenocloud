@@ -100,6 +100,8 @@ class TeleDriveApplication : Application(), SingletonImageLoader.Factory {
 
             override fun renamePerson(faceId: String, displayName: String): Boolean =
                 engine.renameFace(faceId, displayName)
+
+            override fun clearAll() = engine.clearAll()
         }
         startKoin {
             androidContext(this@TeleDriveApplication)

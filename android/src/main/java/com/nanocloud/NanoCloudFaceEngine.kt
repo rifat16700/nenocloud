@@ -125,6 +125,10 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
         return dbHelper.writableDatabase.update("faces", cv, "id = ?", arrayOf(cleanId)) > 0
     }
 
+    fun clearAll() {
+        dbHelper.writableDatabase.delete("faces", null, null)
+    }
+
     fun listProfiles(): List<FaceProfile> {
         val out = mutableListOf<FaceProfile>()
         dbHelper.readableDatabase.rawQuery(
