@@ -127,6 +127,18 @@
       <h2>Transfers</h2>
       <div id="atividade" class="atividade"><p class="vazio">No transfers right now.</p></div>
     </div>
+    <div class="cartao">
+      <h2>Full PC Backup &amp; Quick Upload (Paced 4s Anti-FloodWait)</h2>
+      <p class="dica">Select PC folders to back up automatically into <b>/FullPC</b> inside your shared Private Vault Channel, or upload files directly to <b>/NanoDrive</b>. Uploads are paced smoothly so Telegram never stalls.</p>
+      <div class="acoes">
+        <button class="prim" id="btNcAddPcFolder">Add PC Folder</button>
+        <button class="sec" id="btNcRunPcBackup">Run Backup Now</button>
+        <button class="sec" id="btNcUploadDrive">Upload to NanoDrive</button>
+        <button class="sec" id="btNcSyncVault">Sync Mobile Vault</button>
+        <button class="sec" id="btNcCtxMenu">Install Right-Click Menu</button>
+      </div>
+      <div class="nc-list" id="ncPcFoldersList"><p class="vazio">No PC backup folders selected yet.</p></div>
+    </div>
     <div class="aviso oculto" id="avisoWinfsp">
       <span>The <b>WinFsp</b> component is missing: without it the drive only accepts files up to 50 MB. It ships with NanoCloud, just install it (Windows will ask for permission).</span>
       <button class="prim" id="btWinfsp">Install WinFsp</button>
@@ -273,7 +285,7 @@
       <div class="linha">
         <input class="largo" id="ncPhotoSearch" placeholder="Search by name or Face ID (f_001, Rifat)...">
         <button class="prim" id="btNcPhotoSearch">Search</button>
-        <button class="sec" id="btNcRefreshFaces">Refresh People</button>
+        <button class="sec" id="btNcRefreshFaces">Sync &amp; Refresh</button>
       </div>
       <div class="nc-chip-row" id="ncFacesChips"></div>
     </div>

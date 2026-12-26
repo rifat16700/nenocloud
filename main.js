@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { Engine } = require('./src/engine');
+const winShell = require('./src/win-shell');
 const { validarChave } = require('./src/telegram');
 const { spawn } = require('child_process');
 const { winfspInstalled } = require('./src/mount');
@@ -224,9 +225,26 @@ app.whenReady().then(async () => {
     await engine.resume();
   } catch (e) { engine.log('Did not reconnect:', e.message); }
   engine.refreshLetters();
+
+  // Handle Windows Explorer right-click "Upload to NanoDrive" argument
+  const uploadIdx = process.argv.indexOf('--nc-upload');
+  if (uploadIdx >= 0 && process.argv[uploadIdx + 1]) {
+    const fileToUpload = process.argv[uploadIdx + 1];
+    engine.uploadSingleFileToNanoDrive(fileToUpload, '/NanoDrive')
+      .then((res) => engine.log(`Right-click uploaded: ${res.path}`))
+      .catch((e) => engine.log(`Right-click upload failed: ${e.message}`));
+  }
 });
 
-app.on('second-instance', () => { if (win) { win.show(); win.focus(); } });
+app.on('second-instance', (_e, argv) => {
+  if (win) { win.show(); win.focus(); }
+  const idx = Array.isArray(argv) ? argv.indexOf('--nc-upload') : -1;
+  if (idx >= 0 && argv[idx + 1] && engine) {
+    engine.uploadSingleFileToNanoDrive(argv[idx + 1], '/NanoDrive')
+      .then((res) => engine.log(`Right-click uploaded: ${res.path}`))
+      .catch((e) => engine.log(`Right-click upload failed: ${e.message}`));
+  }
+});
 app.on('before-quit', (e) => { if (!quitting) { e.preventDefault(); quitApp(); } });
 
 // ---------- IPC (só invoke; o renderer não tem Node) ----------
@@ -370,3 +388,21 @@ ipcMain.handle('ncSearchPhotos', wrap((q) => engine.searchPhotosAndFaces(q)));
 ipcMain.handle('ncRenameFace', wrap((id, name) => engine.renameFace(id, name)));
 ipcMain.handle('ncListAudio', wrap(() => engine.listAudioFiles()));
 ipcMain.handle('ncShareFile', wrap((filePath, recipient, stripTags) => engine.shareFile(filePath, recipient, stripTags)));
+ipcMain.handle('ncSyncVault', wrap(() => engine.syncVaultTd1Messages(600)));
+ipcMain.handle('ncListPcBackupFolders', wrap(() => engine.listPcBackupFolders()));
+ipcMain.handle('ncAddPcBackupFolder', wrap(async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Select PC folder to back up', properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return engine.listPcBackupFolders();
+  return engine.addPcBackupFolder(r.filePaths[0]);
+}));
+ipcMain.handle('ncRemovePcBackupFolder', wrap((dir) => engine.removePcBackupFolder(dir)));
+ipcMain.handle('ncRunPcBackupNow', wrap(() => engine.runPcBackupNow()));
+ipcMain.handle('ncUploadToNanoDrive', wrap(async (filePath) => {
+  if (filePath) return engine.uploadSingleFileToNanoDrive(filePath, '/NanoDrive');
+  const r = await dialog.showOpenDialog(win, { title: 'Upload file to NanoDrive', properties: ['openFile'] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  return engine.uploadSingleFileToNanoDrive(r.filePaths[0], '/NanoDrive');
+}));
+ipcMain.handle('ncInstallContextMenu', wrap(() => winShell.installContextMenu(process.env.PORTABLE_EXECUTABLE_FILE || process.execPath)));
+ipcMain.handle('ncRemoveContextMenu', wrap(() => winShell.removeContextMenu()));
+ipcMain.handle('ncContextMenuInstalled', wrap(() => winShell.isContextMenuInstalled()));

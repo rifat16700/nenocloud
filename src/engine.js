@@ -382,8 +382,10 @@ class Engine {
           this.log(`Index restored from Telegram (${this.index.stats().files} files).`);
         } else this._aplicarRemoto(remoto);
       }
-      // Also pull shared NanoCloud cross-device maps (#map_photos, #map_drive, #map_fullpc, #map_faces) from Saved Messages.
+      // Also pull shared NanoCloud cross-device maps (#map_photos, #map_drive, #map_fullpc, #map_faces)
+      // and scan android-v2 (thecloud) td1:{...} captions inside the shared Private Vault Channel.
       await this._mergeNanoCloudMaps();
+      await this.syncVaultTd1Messages(400);
     } catch (e) { this.log('Could not read the index from Telegram:', e.message); }
     this.remoteSyncCompleted = true;
     migrarCategorias(this.index, this.log);
@@ -420,6 +422,146 @@ class Engine {
           }
         }
       } catch {}
+    }
+  }
+
+  // ---------- Cross-platform android-v2 (td1:{...}) Vault Channel Sync ----------
+  async syncVaultTd1Messages(limit = 500) {
+    if (!this.tg || !this.tg.peer || !this.tg.client) return 0;
+    let added = 0;
+    const chId = this.config.channel ? this.config.channel.id : undefined;
+    try {
+      for await (const msg of this.tg.client.iterMessages(this.tg.peer, { limit })) {
+        if (!msg || !msg.message || !msg.media) continue;
+        const parsed = ncProto.parseTd1Caption(msg.message);
+        if (!parsed || parsed.trashedAt) continue;
+        if (parsed.partCount > 1 && parsed.partIndex > 1) continue;
+        const docSize = (msg.media && msg.media.document && Number(msg.media.document.size || 0)) || parsed.size;
+        const vPath = parsed.path;
+        if (!this.index.get(vPath)) {
+          this.index.putFile(vPath, {
+            size: parsed.size || docSize,
+            parts: [{ msgId: msg.id, size: docSize, chat: chId ? { type: 'channel', id: chId } : undefined }],
+            mtime: parsed.modifiedAt || Date.now(),
+          });
+          added++;
+        }
+        if (parsed.faces.length) {
+          this.index.setFaces(vPath, parsed.faces);
+          for (const fid of parsed.faces) {
+            if (!this.index.faces || !this.index.faces.has(fid)) {
+              this.index.setFaceProfile(fid, fid, 0);
+            }
+          }
+        }
+      }
+      if (added > 0) this.log(`Synced ${added} mobile file(s) from Private Vault Channel.`);
+    } catch (e) {
+      this.log('Vault td1 sync warning:', e.message);
+    }
+    this._emit();
+    return added;
+  }
+
+  // ---------- Full PC Backup + Paced Upload to NanoDrive ----------
+  listPcBackupFolders() {
+    return Array.isArray(this.config.pcBackupFolders) ? this.config.pcBackupFolders : [];
+  }
+
+  addPcBackupFolder(dirPath) {
+    if (!dirPath) return this.listPcBackupFolders();
+    const list = new Set(this.listPcBackupFolders());
+    list.add(path.resolve(dirPath));
+    this.config.pcBackupFolders = [...list];
+    this.saveConfig(this.config);
+    this._emit();
+    return this.config.pcBackupFolders;
+  }
+
+  removePcBackupFolder(dirPath) {
+    const target = path.resolve(dirPath || '');
+    this.config.pcBackupFolders = this.listPcBackupFolders().filter((d) => path.resolve(d) !== target);
+    this.saveConfig(this.config);
+    this._emit();
+    return this.config.pcBackupFolders;
+  }
+
+  async uploadSingleFileToNanoDrive(localFilePath, virtualPrefix = '/NanoDrive') {
+    if (!this.tg || !this.tg.peer) throw new Error('Sign in to Telegram first.');
+    const abs = path.resolve(localFilePath);
+    const st = fs.statSync(abs);
+    if (!st.isFile()) throw new Error('Selected path is not a file.');
+    const name = path.basename(abs);
+    const remotePath = `${virtualPrefix}/${name}`.replace(/\/+/g, '/');
+    const caption = `td1:${JSON.stringify({
+      v: 1,
+      id: crypto.randomUUID(),
+      n: name,
+      p: virtualPrefix.replace(/^\/+|\/+$/g, ''),
+      m: 'application/octet-stream',
+      s: st.size,
+      ct: Math.round(st.birthtimeMs || st.mtimeMs),
+      mt: Math.round(st.mtimeMs),
+    })}`;
+    await this.tg._paceUpload();
+    const { CustomFile } = require('telegram/client/uploads');
+    const msg = await this.tg.client.sendFile(this.tg.peer, {
+      file: new CustomFile(name, st.size, abs),
+      caption,
+      forceDocument: true,
+      workers: 2,
+    });
+    const chId = this.config.channel ? this.config.channel.id : undefined;
+    this.index.putFile(remotePath, {
+      size: st.size,
+      parts: [{ msgId: msg.id, size: st.size, chat: chId ? { type: 'channel', id: chId } : undefined }],
+      mtime: Math.round(st.mtimeMs),
+    });
+    this.log(`Uploaded to ${remotePath}`);
+    this._emit();
+    return { path: remotePath, msgId: msg.id, size: st.size };
+  }
+
+  async runPcBackupNow() {
+    if (this._pcBackingUp) return { uploaded: 0, skipped: 0, busy: true };
+    const folders = this.listPcBackupFolders();
+    if (!folders.length) return { uploaded: 0, skipped: 0, empty: true };
+    this._pcBackingUp = true;
+    let uploaded = 0;
+    let skipped = 0;
+    try {
+      const walk = (dir) => {
+        const out = [];
+        let entries = [];
+        try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+        for (const e of entries) {
+          const full = path.join(dir, e.name);
+          if (e.isDirectory()) out.push(...walk(full));
+          else if (e.isFile()) out.push(full);
+        }
+        return out;
+      };
+      for (const root of folders) {
+        const rootName = path.basename(root) || 'PC';
+        const files = walk(root);
+        for (const file of files) {
+          const relDir = path.dirname(path.relative(root, file)).replace(/\\/g, '/');
+          const prefix = relDir && relDir !== '.' ? `/FullPC/${rootName}/${relDir}` : `/FullPC/${rootName}`;
+          const remotePath = `${prefix}/${path.basename(file)}`.replace(/\/+/g, '/');
+          if (this.index.get(remotePath)) { skipped++; continue; }
+          try {
+            await this.uploadSingleFileToNanoDrive(file, prefix);
+            uploaded++;
+          } catch (e) {
+            this.log('PC backup upload error:', file, e.message);
+            skipped++;
+          }
+        }
+      }
+      this.log(`Full PC backup complete: ${uploaded} uploaded, ${skipped} skipped.`);
+      return { uploaded, skipped };
+    } finally {
+      this._pcBackingUp = false;
     }
   }
 

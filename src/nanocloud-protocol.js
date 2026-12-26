@@ -3,7 +3,7 @@
 // Unified NanoCloud v2.2 protocol shared identically by PC (Tele2Drive) and Mobile (thecloud).
 // Storage: 100% Telegram Saved Messages (zero extra channels created).
 const MAX_CHUNK_BYTES = 1900 * 1024 * 1024; // 1.9 GB max per Telegram document (safe below 2 GB cap)
-const UPLOAD_COOLDOWN_MS = 2500;            // Anti-FloodWait pacing delay between file uploads
+const UPLOAD_COOLDOWN_MS = 4000;            // Steady Anti-FloodWait pacing delay between uploads
 
 const MAP_TAGS = {
   photos: '#map_photos',
@@ -164,6 +164,41 @@ function isMapCaption(caption) {
   return Object.values(MAP_TAGS).some((t) => s === t || s.startsWith(t + ' '));
 }
 
+/**
+ * Decodes android-v2 (thecloud) "td1:{...}" JSON captions so PC v2 reads Mobile uploads,
+ * folder paths (including NanoDrive/People/<id>), audio, and Face IDs seamlessly.
+ */
+function parseTd1Caption(caption) {
+  const s = String(caption || '').trim();
+  if (!s.startsWith('td1:')) return null;
+  try {
+    const obj = JSON.parse(s.slice(4));
+    if (!obj || typeof obj !== 'object') return null;
+    const name = String(obj.n || '').trim();
+    if (!name) return null;
+    const rawFolder = String(obj.p || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const fullPath = rawFolder ? `/${rawFolder}/${name}` : `/${name}`;
+    const facesRaw = typeof obj.faces === 'string' ? obj.faces : '';
+    const faces = facesRaw.split(',').map((f) => f.trim()).filter(Boolean);
+    return {
+      fileId: String(obj.id || ''),
+      name,
+      folderPath: rawFolder,
+      path: fullPath,
+      mimeType: String(obj.m || ''),
+      size: Number(obj.s || 0),
+      createdAt: Number(obj.ct || obj.mt || Date.now()),
+      modifiedAt: Number(obj.mt || obj.ct || Date.now()),
+      trashedAt: obj.tr ? Number(obj.tr) : null,
+      partCount: Number(obj.pc || 0),
+      partIndex: Number(obj.pi || 0),
+      faces,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function resolveRestoreConflictPath(originalPath, overwrite, existsFn) {
   if (overwrite || !existsFn(originalPath)) return originalPath;
   const dot = originalPath.lastIndexOf('.');
@@ -189,6 +224,7 @@ module.exports = {
   sanitizePipeField,
   buildCaption,
   parseCaption,
+  parseTd1Caption,
   markDeleted,
   restoreDeleted,
   stripTagsForTelegram,

@@ -154,11 +154,72 @@
     }
   }
 
+  async function loadPcFolders() {
+    const list = $('ncPcFoldersList');
+    if (!list || !api.ncListPcBackupFolders) return;
+    const res = await api.ncListPcBackupFolders();
+    const folders = (res && res.ok && Array.isArray(res.data)) ? res.data : [];
+    list.innerHTML = '';
+    if (!folders.length) {
+      list.innerHTML = '<p class="vazio">No PC backup folders selected yet.</p>';
+      return;
+    }
+    for (const dir of folders) {
+      list.appendChild(makeRow(
+        dir.split(/[\\/]/).pop() || dir,
+        dir,
+        [{
+          label: 'Remove',
+          cls: 'perigo',
+          onClick: async () => { await api.ncRemovePcBackupFolder(dir); loadPcFolders(); },
+        }]
+      ));
+    }
+  }
+
+  async function refreshCtxButton() {
+    const btn = $('btNcCtxMenu');
+    if (!btn || !api.ncContextMenuInstalled) return;
+    const res = await api.ncContextMenuInstalled();
+    const installed = !!(res && res.ok && res.data);
+    btn.textContent = installed ? 'Remove Right-Click Menu' : 'Install Right-Click Menu';
+    btn.dataset.installed = installed ? '1' : '0';
+  }
+
   const bind = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', fn); };
   bind('btNcPhotoSearch', () => loadFacesAndPhotos($('ncPhotoSearch') ? $('ncPhotoSearch').value : ''));
-  bind('btNcRefreshFaces', () => loadFacesAndPhotos($('ncPhotoSearch') ? $('ncPhotoSearch').value : ''));
-  bind('btNcRefreshAudio', loadAudio);
+  bind('btNcRefreshFaces', async () => {
+    if (api.ncSyncVault) await api.ncSyncVault();
+    loadFacesAndPhotos($('ncPhotoSearch') ? $('ncPhotoSearch').value : '');
+  });
+  bind('btNcRefreshAudio', async () => {
+    if (api.ncSyncVault) await api.ncSyncVault();
+    loadAudio();
+  });
   bind('btNcRefreshTrash', loadTrash);
+  bind('btNcAddPcFolder', async () => { await api.ncAddPcBackupFolder(); loadPcFolders(); });
+  bind('btNcRunPcBackup', async () => {
+    const r = await api.ncRunPcBackupNow();
+    if (r && r.ok) window.alert(`PC Backup finished: ${r.data.uploaded} uploaded, ${r.data.skipped} skipped.`);
+    else window.alert('PC Backup error: ' + ((r && r.error) || 'unknown'));
+  });
+  bind('btNcUploadDrive', async () => {
+    const r = await api.ncUploadToNanoDrive(null);
+    if (r && r.ok && r.data) window.alert(`Uploaded to ${r.data.path}`);
+    else if (r && !r.ok) window.alert('Upload error: ' + r.error);
+  });
+  bind('btNcSyncVault', async () => {
+    const r = await api.ncSyncVault();
+    if (r && r.ok) window.alert(`Synced ${r.data} mobile file(s) from Private Vault Channel.`);
+  });
+  bind('btNcCtxMenu', async () => {
+    const btn = $('btNcCtxMenu');
+    if (btn && btn.dataset.installed === '1') await api.ncRemoveContextMenu();
+    else await api.ncInstallContextMenu();
+    refreshCtxButton();
+  });
+  loadPcFolders();
+  refreshCtxButton();
 
   document.querySelectorAll('.nav').forEach((btn) => {
     btn.addEventListener('click', () => {
