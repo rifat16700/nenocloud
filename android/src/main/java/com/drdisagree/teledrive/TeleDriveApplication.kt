@@ -96,10 +96,34 @@ class TeleDriveApplication : Application(), SingletonImageLoader.Factory {
                 engine.detectAndAssignFaceIdsForMedia(Uri.fromFile(File(localPath)), mimeType)
 
             override fun listPeople(): List<FacePerson> =
-                engine.listProfiles().map { FacePerson(it.id, it.name, it.sampleCount) }
+                engine.listProfiles().map {
+                    FacePerson(
+                        id = it.id,
+                        name = it.name,
+                        sampleCount = it.sampleCount,
+                        phone = it.phone,
+                        email = it.email,
+                        address = it.address,
+                        relationship = it.relationship,
+                        birthday = it.birthday,
+                        notes = it.notes
+                    )
+                }
 
             override fun renamePerson(faceId: String, displayName: String): Boolean =
                 engine.renameFace(faceId, displayName)
+
+            override fun updatePersonProfile(person: FacePerson): Boolean =
+                engine.updateProfile(
+                    faceId = person.id,
+                    name = person.name,
+                    phone = person.phone,
+                    email = person.email,
+                    address = person.address,
+                    relationship = person.relationship,
+                    birthday = person.birthday,
+                    notes = person.notes
+                )
 
             override fun clearAll() = engine.clearAll()
         }

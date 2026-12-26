@@ -369,6 +369,28 @@ class GalleryViewModel(
         }
     }
 
+    fun savePersonProfile(person: FacePerson) {
+        val cleanName = person.name.trim().ifEmpty { person.id }
+        val updated = person.copy(
+            name = cleanName,
+            phone = person.phone.trim(),
+            email = person.email.trim(),
+            address = person.address.trim(),
+            relationship = person.relationship.trim(),
+            birthday = person.birthday.trim(),
+            notes = person.notes.trim()
+        )
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                FaceRecognitionBridge.recognizer?.updatePersonProfile(updated) == true
+            }
+            if (saved) {
+                refreshPeople()
+                _messages.tryEmit(UiText.Plain("Saved profile for $cleanName"))
+            }
+        }
+    }
+
     fun scanFacesNow() {
         if (scanningFaces.value) return
         scanningFaces.value = true

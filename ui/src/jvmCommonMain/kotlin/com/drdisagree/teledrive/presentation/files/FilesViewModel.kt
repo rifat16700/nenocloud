@@ -124,11 +124,27 @@ class FilesViewModel(
     init {
         if (isManualDrive && initialFolderId == null) {
             viewModelScope.launch {
-                val root = fileRepository.ensureManualDriveRootId()
-                manualDriveRootId = root
-                activeFolderId.value = root
+                settingsRepository.preferences
+                    .map { it.storageChatId }
+                    .distinctUntilChanged()
+                    .collect {
+                        val root = fileRepository.ensureManualDriveRootId()
+                        manualDriveRootId = root
+                        activeFolderId.value = root
+                    }
             }
         }
+    }
+
+    private suspend fun resolvedDriveTarget(explicit: String? = null): String? {
+        if (explicit != null) return explicit
+        if (!isManualDrive) return activeFolderId.value
+        return activeFolderId.value
+            ?: manualDriveRootId
+            ?: fileRepository.ensureManualDriveRootId()?.also {
+                manualDriveRootId = it
+                activeFolderId.value = it
+            }
     }
 
     val listPosition = ListPosition(savedStateHandle)
@@ -210,7 +226,10 @@ class FilesViewModel(
         }.distinctUntilChanged()
 
     val pagedFiles: Flow<PagingData<DriveFile>> = querySpec
-        .flatMapLatest { fileRepository.pagedFiles(it) }
+        .flatMapLatest { spec ->
+            if (isManualDrive && spec.folderId == null) flowOf(PagingData.empty())
+            else fileRepository.pagedFiles(spec)
+        }
         .cachedIn(viewModelScope)
 
     /**
@@ -240,17 +259,21 @@ class FilesViewModel(
         combine(settingsRepository.preferences, currentFolder, activeFolderId) { prefs, folder, id ->
             Triple(prefs, folder, id)
         }.flatMapLatest { (prefs, folder, id) ->
-            fileRepository.observeFolders(
-                parentId = id,
-                showHidden = folder?.isHidden == true,
-                showArchived = folder?.isArchived == true,
-                sortField = prefs.sortField,
-                sortDirection = prefs.sortDirection
-            ).map { list ->
-                if (!isManualDrive && id == null) {
-                    list.filterNot { it.parentId == null && it.name.equals("NanoDrive", ignoreCase = true) }
-                } else {
-                    list
+            if (isManualDrive && id == null) {
+                flowOf(emptyList())
+            } else {
+                fileRepository.observeFolders(
+                    parentId = id,
+                    showHidden = folder?.isHidden == true,
+                    showArchived = folder?.isArchived == true,
+                    sortField = prefs.sortField,
+                    sortDirection = prefs.sortDirection
+                ).map { list ->
+                    if (!isManualDrive && id == null) {
+                        list.filterNot { it.parentId == null && it.name.equals("NanoDrive", ignoreCase = true) }
+                    } else {
+                        list
+                    }
                 }
             }
         }
@@ -392,18 +415,23 @@ class FilesViewModel(
     fun setSort(field: FileSortField, direction: SortDirection) =
         updatePrefs { it.copy(sortField = field, sortDirection = direction) }
 
-    suspend fun createFolderIn(parentId: String?, name: String): Boolean =
-        when (val result = fileRepository.createFolder(parentId, name)) {
+    suspend fun createFolderIn(parentId: String?, name: String): Boolean {
+        val target = if (isManualDrive && parentId == null) resolvedDriveTarget() else parentId
+        if (isManualDrive && target == null) return false
+        return when (val result = fileRepository.createFolder(target, name)) {
             is AppResult.Success -> true
             is AppResult.Failure -> {
                 _messages.tryEmit(result.error.toUiText())
                 false
             }
         }
+    }
 
     fun createFolder(name: String) {
         viewModelScope.launch {
-            when (val result = fileRepository.createFolder(activeFolderId.value, name)) {
+            val target = resolvedDriveTarget()
+            if (isManualDrive && target == null) return@launch
+            when (val result = fileRepository.createFolder(target, name)) {
                 is AppResult.Success -> Unit
                 is AppResult.Failure -> _messages.tryEmit(result.error.toUiText())
             }
@@ -596,7 +624,11 @@ class FilesViewModel(
 
     fun paste() {
         val items = clipboard.take() ?: return
-        move(items.fileIds, items.folderIds, activeFolderId.value)
+        viewModelScope.launch {
+            val target = resolvedDriveTarget()
+            if (isManualDrive && target == null) return@launch
+            move(items.fileIds, items.folderIds, target)
+        }
     }
 
     private fun move(ids: List<String>, folderIds: List<String>, targetFolderId: String?) {
@@ -645,8 +677,19 @@ class FilesViewModel(
         }
     }
 
-    suspend fun childFolders(parentId: String?): List<DriveFolder> =
-        fileRepository.observeFolders(parentId, showHidden = true, showArchived = true).first()
+    suspend fun childFolders(parentId: String?): List<DriveFolder> {
+        val effectiveParent = if (isManualDrive && parentId == null) {
+            resolvedDriveTarget() ?: return emptyList()
+        } else {
+            parentId
+        }
+        val list = fileRepository.observeFolders(effectiveParent, showHidden = true, showArchived = true).first()
+        return if (!isManualDrive && effectiveParent == null) {
+            list.filterNot { it.parentId == null && it.name.equals("NanoDrive", ignoreCase = true) }
+        } else {
+            list
+        }
+    }
 
     suspend fun folderName(id: String): String =
         fileRepository.getFolder(id)?.name.orEmpty()
@@ -719,14 +762,16 @@ class FilesViewModel(
     fun importAndUpload(uris: List<String>, target: String? = activeFolderId.value) {
         if (uris.isEmpty()) return
         importScope.launch {
+            val dest = resolvedDriveTarget(target)
+            if (isManualDrive && dest == null) return@launch
             val sources = uris.flatMap { uri -> fileImporter.expand(uri) }
-            val existing = fileRepository.folderNamesIn(target)
+            val existing = fileRepository.folderNamesIn(dest)
             val clashes = sources
                 .mapNotNull { it.relativeFolder.substringBefore('/').takeIf(String::isNotEmpty) }
                 .distinct()
                 .filter { name -> existing.any { it.equals(name, ignoreCase = true) } }
             if (clashes.isEmpty()) {
-                runImport(sources, target)
+                runImport(sources, dest)
                 return@launch
             }
             val taken = existing.mapTo(mutableSetOf()) { it.lowercase() }
@@ -736,7 +781,7 @@ class FilesViewModel(
                     .first { it.lowercase() !in taken }
                     .also { taken += it.lowercase() }
             }
-            _folderConflict.value = FolderConflict(clashes, renamed, sources, target)
+            _folderConflict.value = FolderConflict(clashes, renamed, sources, dest)
         }
     }
 

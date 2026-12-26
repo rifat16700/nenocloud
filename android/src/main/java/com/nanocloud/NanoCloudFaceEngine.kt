@@ -40,7 +40,13 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
         val id: String,
         val name: String,
         val thumbMsgId: Long,
-        val sampleCount: Int
+        val sampleCount: Int,
+        val phone: String = "",
+        val email: String = "",
+        val address: String = "",
+        val relationship: String = "",
+        val birthday: String = "",
+        val notes: String = ""
     )
 
     private val dbHelper = FaceDbHelper(context.applicationContext)
@@ -125,6 +131,32 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
         return dbHelper.writableDatabase.update("faces", cv, "id = ?", arrayOf(cleanId)) > 0
     }
 
+    fun updateProfile(
+        faceId: String,
+        name: String,
+        phone: String,
+        email: String,
+        address: String,
+        relationship: String,
+        birthday: String,
+        notes: String
+    ): Boolean {
+        val cleanId = faceId.trim()
+        if (cleanId.isEmpty()) return false
+        val cleanName = name.trim().ifEmpty { cleanId }
+        val cv = ContentValues().apply {
+            put("name", cleanName)
+            put("phone", phone.trim())
+            put("email", email.trim())
+            put("address", address.trim())
+            put("relationship", relationship.trim())
+            put("birthday", birthday.trim())
+            put("notes", notes.trim())
+            put("updated_at", System.currentTimeMillis())
+        }
+        return dbHelper.writableDatabase.update("faces", cv, "id = ?", arrayOf(cleanId)) > 0
+    }
+
     fun clearAll() {
         dbHelper.writableDatabase.delete("faces", null, null)
     }
@@ -132,7 +164,10 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
     fun listProfiles(): List<FaceProfile> {
         val out = mutableListOf<FaceProfile>()
         dbHelper.readableDatabase.rawQuery(
-            "SELECT id, name, thumb_msg_id, sample_count FROM faces ORDER BY sample_count DESC, name ASC",
+            "SELECT id, name, thumb_msg_id, sample_count, " +
+                "COALESCE(phone, ''), COALESCE(email, ''), COALESCE(address, ''), " +
+                "COALESCE(relationship, ''), COALESCE(birthday, ''), COALESCE(notes, '') " +
+                "FROM faces ORDER BY sample_count DESC, name ASC",
             null
         ).use { c ->
             while (c.moveToNext()) {
@@ -141,7 +176,13 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
                         id = c.getString(0),
                         name = c.getString(1),
                         thumbMsgId = c.getLong(2),
-                        sampleCount = c.getInt(3)
+                        sampleCount = c.getInt(3),
+                        phone = c.getString(4),
+                        email = c.getString(5),
+                        address = c.getString(6),
+                        relationship = c.getString(7),
+                        birthday = c.getString(8),
+                        notes = c.getString(9)
                     )
                 )
             }
@@ -154,11 +195,13 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
      */
     fun exportFacesMapJson(): String {
         val root = JSONObject()
-        root.put("version", 1)
+        root.put("version", 2)
         root.put("savedAt", System.currentTimeMillis())
         val arr = JSONArray()
         dbHelper.readableDatabase.rawQuery(
-            "SELECT id, name, thumb_msg_id, sample_count, vector FROM faces",
+            "SELECT id, name, thumb_msg_id, sample_count, vector, " +
+                "COALESCE(phone, ''), COALESCE(email, ''), COALESCE(address, ''), " +
+                "COALESCE(relationship, ''), COALESCE(birthday, ''), COALESCE(notes, '') FROM faces",
             null
         ).use { c ->
             while (c.moveToNext()) {
@@ -168,6 +211,12 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
                 obj.put("thumbMsgId", c.getLong(2))
                 obj.put("count", c.getInt(3))
                 obj.put("vector", c.getString(4))
+                obj.put("phone", c.getString(5))
+                obj.put("email", c.getString(6))
+                obj.put("address", c.getString(7))
+                obj.put("relationship", c.getString(8))
+                obj.put("birthday", c.getString(9))
+                obj.put("notes", c.getString(10))
                 arr.put(obj)
             }
         }
@@ -176,7 +225,7 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
     }
 
     /**
-     * Imports remote #map_faces JSON from Saved Messages so renamed people & IDs sync across devices.
+     * Imports remote #map_faces JSON from Telegram so renamed people, profile details & IDs sync across devices.
      */
     fun importFacesMapJson(json: String) {
         val root = runCatching { JSONObject(json) }.getOrNull() ?: return
@@ -194,6 +243,12 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
                     put("thumb_msg_id", obj.optLong("thumbMsgId", 0L))
                     put("sample_count", obj.optInt("count", 1))
                     put("vector", obj.optString("vector", ""))
+                    put("phone", obj.optString("phone", ""))
+                    put("email", obj.optString("email", ""))
+                    put("address", obj.optString("address", ""))
+                    put("relationship", obj.optString("relationship", ""))
+                    put("birthday", obj.optString("birthday", ""))
+                    put("notes", obj.optString("notes", ""))
                     put("updated_at", System.currentTimeMillis())
                 }
                 db.insertWithOnConflict("faces", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
@@ -333,7 +388,7 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
     }
 
     private class FaceDbHelper(context: Context) :
-        SQLiteOpenHelper(context, "nanocloud_faces.db", null, 1) {
+        SQLiteOpenHelper(context, "nanocloud_faces.db", null, 2) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS faces (" +
@@ -342,11 +397,25 @@ class NanoCloudFaceEngine private constructor(private val context: Context) {
                     "thumb_msg_id INTEGER DEFAULT 0, " +
                     "sample_count INTEGER DEFAULT 1, " +
                     "vector TEXT NOT NULL, " +
+                    "phone TEXT DEFAULT '', " +
+                    "email TEXT DEFAULT '', " +
+                    "address TEXT DEFAULT '', " +
+                    "relationship TEXT DEFAULT '', " +
+                    "birthday TEXT DEFAULT '', " +
+                    "notes TEXT DEFAULT '', " +
                     "updated_at INTEGER NOT NULL)"
             )
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = onCreate(db)
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            onCreate(db)
+            if (oldVersion < 2) {
+                val columns = listOf("phone", "email", "address", "relationship", "birthday", "notes")
+                for (col in columns) {
+                    runCatching { db.execSQL("ALTER TABLE faces ADD COLUMN $col TEXT DEFAULT ''") }
+                }
+            }
+        }
     }
 
     companion object {

@@ -28,6 +28,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -60,6 +62,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -70,8 +73,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonColors
 import androidx.compose.material3.ToggleButtonDefaults
@@ -140,6 +145,7 @@ import com.drdisagree.teledrive.presentation.components.RefreshableContent
 import com.drdisagree.teledrive.presentation.components.RenameDialog
 import com.drdisagree.teledrive.presentation.components.SortMenu
 import com.drdisagree.teledrive.presentation.components.VerticalScrollbar
+import com.drdisagree.teledrive.presentation.components.glass.GlassAlertDialog
 import com.drdisagree.teledrive.presentation.components.glass.GlassBackdrop
 import com.drdisagree.teledrive.presentation.components.glass.GlassScaffold
 import com.drdisagree.teledrive.presentation.components.glass.GlassStyles
@@ -374,20 +380,18 @@ fun GalleryScreen(
     var confirmTrash by remember { mutableStateOf(false) }
     var showSelectionOverflow by remember { mutableStateOf(false) }
     var showMovePicker by remember { mutableStateOf(false) }
-    var renameFaceTarget by remember { mutableStateOf<FacePerson?>(null) }
+    var profileTarget by remember { mutableStateOf<FacePerson?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val renameTarget by viewModel.renameTarget.collectAsStateWithLifecycle()
 
-    renameFaceTarget?.let { person ->
-        RenameDialog(
-            title = "Rename person (${person.id})",
-            initialValue = person.name,
-            confirmLabel = stringResource(Res.string.common_rename),
-            onConfirm = { newName ->
-                renameFaceTarget = null
-                viewModel.renameFace(person.id, newName)
+    profileTarget?.let { person ->
+        PersonProfileDialog(
+            person = person,
+            onSave = { updated ->
+                profileTarget = null
+                viewModel.savePersonProfile(updated)
             },
-            onDismiss = { renameFaceTarget = null }
+            onDismiss = { profileTarget = null }
         )
     }
 
@@ -927,7 +931,7 @@ fun GalleryScreen(
                                             scanningFaces = state.scanningFaces,
                                             onSelectFace = viewModel::selectFace,
                                             onRenameSelected = {
-                                                renameFaceTarget = state.people.firstOrNull {
+                                                profileTarget = state.people.firstOrNull {
                                                     it.id == state.selectedFaceId
                                                 }
                                             },
@@ -1360,7 +1364,7 @@ private fun PeopleFilterStrip(
                                 modifier = Modifier.size(16.dp)
                             )
                         },
-                        label = { Text("Rename", maxLines = 1) }
+                        label = { Text("Profile", maxLines = 1) }
                     )
                 }
             }
@@ -1378,4 +1382,114 @@ private fun PeopleFilterStrip(
             )
         }
     }
+}
+
+@Composable
+private fun PersonProfileDialog(
+    person: FacePerson,
+    onSave: (FacePerson) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember(person.id) { mutableStateOf(person.name) }
+    var phone by remember(person.id) { mutableStateOf(person.phone) }
+    var email by remember(person.id) { mutableStateOf(person.email) }
+    var address by remember(person.id) { mutableStateOf(person.address) }
+    var relationship by remember(person.id) { mutableStateOf(person.relationship) }
+    var birthday by remember(person.id) { mutableStateOf(person.birthday) }
+    var notes by remember(person.id) { mutableStateOf(person.notes) }
+
+    GlassAlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text("Person profile")
+                Text(
+                    text = "${person.id} · ${person.sampleCount} tagged item(s)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text("Mobile number") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("Email address") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it },
+                    label = { Text("Address") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = relationship,
+                    onValueChange = { relationship = it },
+                    label = { Text("Relationship (Family, Friend, Work)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = birthday,
+                    onValueChange = { birthday = it },
+                    label = { Text("Birthday (YYYY-MM-DD)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Notes") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(
+                        person.copy(
+                            name = name,
+                            phone = phone,
+                            email = email,
+                            address = address,
+                            relationship = relationship,
+                            birthday = birthday,
+                            notes = notes
+                        )
+                    )
+                }
+            ) {
+                Text("Save profile")
+            }
+        }
+    )
 }
