@@ -8,12 +8,14 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="nc-ambient-bg" aria-hidden="true"><span></span><span></span><span></span></div>
 <header class="topo">
   <div class="marca">
     <img src="../assets/icon.png" alt="">
-    <div><b>NanoCloud</b><small>Saved Messages Cloud &amp; Virtual Drive</small></div>
+    <div><b>NanoCloud</b><small>Private Vault Channel · Virtual Drive</small></div>
   </div>
-  <nav>
+  <nav class="nc-glass-nav" id="ncGlassNav">
+    <span class="nc-nav-lens" id="ncNavLens" aria-hidden="true"></span>
     <button class="nav ativo" data-tela="unidade">Drive</button>
     <button class="nav" data-tela="photos">Photos &amp; People</button>
     <button class="nav" data-tela="audio">Audio</button>
@@ -22,8 +24,17 @@
     <button class="nav" data-tela="opcoes">Options</button>
     <button class="nav" data-tela="registro">Log</button>
   </nav>
-  <button class="nc-chip" id="btThemeToggle" type="button">Dark</button>
-  <div class="usuario" id="usuario"></div>
+  <div class="nc-header-controls">
+    <div class="nc-accent-picker" id="ncAccentPicker" role="group" aria-label="Accent color">
+      <button class="nc-accent-dot ativo" type="button" data-accent="blue" title="Blue"></button>
+      <button class="nc-accent-dot" type="button" data-accent="teal" title="Teal"></button>
+      <button class="nc-accent-dot" type="button" data-accent="indigo" title="Indigo"></button>
+      <button class="nc-accent-dot" type="button" data-accent="purple" title="Purple"></button>
+      <button class="nc-accent-dot" type="button" data-accent="pink" title="Pink"></button>
+    </div>
+    <button class="nc-chip" id="btThemeToggle" type="button">Dark</button>
+    <div class="usuario" id="usuario"></div>
+  </div>
 </header>
 
 <main>
@@ -36,7 +47,7 @@
   <!-- Login: QR Code or phone -->
   <section id="telaLogin" class="tela oculto">
     <h1>Sign in to <span class="neon">Telegram</span></h1>
-    <p class="sub">After signing in everything is automatic: your files sync via <b>Saved Messages</b> and the virtual drive mounts cleanly.</p>
+    <p class="sub">After signing in everything is automatic: PC and Mobile share one archived, muted <b>Private Vault Channel (#teledrive-storage)</b> with 3 structured maps (Photos, Drive, Full PC).</p>
     <p class="erro-inline oculto" id="semChave">This copy has no Telegram app key yet. Enter your own api_id and api_hash below to be able to sign in.</p>
     <div class="cartao oculto" id="passoChave">
       <h2>Telegram app key</h2>
@@ -199,8 +210,8 @@
     </div>
     <div class="cartao">
       <h2>File encryption (optional)</h2>
-      <p class="dica">Comes turned off. When you turn it on, every file you upload is <b>encrypted here on your computer</b> (AES-256) before going to Telegram. There it stays as a scrambled file with a random name: <b>nobody can open it</b>, not even Telegram itself, nor anyone who gets into your account. It only opens through Tele2Drive, with your account and your encryption password.</p>
-      <div class="aviso">If you forget that password, the encrypted files cannot be recovered by anyone. And they don't open in the Telegram app on your phone, only through Tele2Drive. Files already in the drive don't change: it applies to the next uploads.</div>
+      <p class="dica">Comes turned off. When you turn it on, every file you upload is <b>encrypted here on your computer</b> (AES-256) before going to Telegram. There it stays as a scrambled file with a random name: <b>nobody can open it</b>, not even Telegram itself, nor anyone who gets into your account. It only opens through NanoCloud, with your account and your encryption password.</p>
+      <div class="aviso">If you forget that password, the encrypted files cannot be recovered by anyone. And they don't open in the Telegram app on your phone, only through NanoCloud. Files already in the drive don't change: it applies to the next uploads.</div>
       <p class="dica" id="cifraStatus"></p>
       <div id="cifraNova" class="oculto">
         <div class="linha">
@@ -245,7 +256,7 @@
     </div>
     <div class="cartao">
       <h2>Account and data</h2>
-      <p class="dica">Files are stored in your Telegram <b id="nomeCanal">Saved Messages</b>. The 4 NanoCloud maps (photos, drive, fullpc, faces) sync automatically.</p>
+      <p class="dica">Files are stored in your shared archived &amp; muted Private Vault Channel (<b id="nomeCanal">NanoCloud Vault</b>). The 3 cloud maps (Photos, Drive, Full PC) + People sync automatically across PC and Mobile.</p>
       <div class="acoes">
         <button class="sec" id="btBackup">Save index to Telegram now</button>
         <button class="sec" id="btDados">Open data folder</button>
@@ -274,7 +285,7 @@
 
   <section id="telaAudio" class="tela oculto">
     <h1>Audio</h1>
-    <p class="sub">Dedicated Audio library synced from Saved Messages (Music, Recordings, WhatsApp audio).</p>
+    <p class="sub">Dedicated Audio library synced from your Private Vault Channel (Music, Recordings, WhatsApp audio).</p>
     <div class="cartao">
       <div class="acoes"><button class="prim" id="btNcRefreshAudio">Refresh Audio</button></div>
       <div class="nc-list" id="ncAudioList"><p class="vazio">No audio files indexed yet.</p></div>
@@ -283,7 +294,7 @@
 
   <section id="telaTrash" class="tela oculto">
     <h1>Trash (#deleted)</h1>
-    <p class="sub">Zero-delete cloud storage: deleted files remain safe in Saved Messages and can be restored anytime.</p>
+    <p class="sub">Zero-delete cloud storage: deleted files remain safe in your Private Vault Channel and can be restored anytime.</p>
     <div class="cartao">
       <div class="acoes"><button class="prim" id="btNcRefreshTrash">Refresh Trash</button></div>
       <div class="nc-list" id="ncTrashList"><p class="vazio">Trash is empty.</p></div>
@@ -299,7 +310,7 @@
 </main>
 
 <footer class="rodape">
-  <span><b>NanoCloud PC v2</b> · Built on Tele2Drive &amp; Saved Messages (1.9 GB Max Chunks)</span>
+  <span><b>NanoCloud PC v2</b> · Shared Private Vault Channel &amp; Virtual Drive (1.9 GB Max Chunks)</span>
   <span id="versaoApp">v2.0.0</span>
 </footer>
 <script type="module" src="app.js"></script>

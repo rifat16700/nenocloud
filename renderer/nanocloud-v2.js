@@ -166,6 +166,68 @@
       if (t === 'photos') loadFacesAndPhotos($('ncPhotoSearch') ? $('ncPhotoSearch').value : '');
       if (t === 'audio') loadAudio();
       if (t === 'trash') loadTrash();
+      requestAnimationFrame(moveNavLens);
     });
   });
+
+  // ── Liquid Glass Sliding Bubble Lens (matches thecloud nav bubble) ──
+  const glassNav = $('ncGlassNav');
+  const navLens = $('ncNavLens');
+  function moveNavLens() {
+    if (!glassNav || !navLens) return;
+    const active = glassNav.querySelector('.nav.ativo');
+    if (!active) {
+      navLens.classList.remove('visivel');
+      return;
+    }
+    const navRect = glassNav.getBoundingClientRect();
+    const btnRect = active.getBoundingClientRect();
+    if (!btnRect.width) return;
+    const x = btnRect.left - navRect.left + glassNav.scrollLeft;
+    navLens.style.setProperty('width', `${btnRect.width}px`);
+    navLens.style.setProperty('transform', `translate3d(${x}px, 0, 0)`);
+    navLens.classList.add('visivel');
+  }
+  if (glassNav) {
+    const observer = new MutationObserver(() => requestAnimationFrame(moveNavLens));
+    glassNav.querySelectorAll('.nav').forEach((btn) => {
+      observer.observe(btn, { attributes: true, attributeFilter: ['class'] });
+    });
+    glassNav.addEventListener('scroll', moveNavLens, { passive: true });
+    window.addEventListener('resize', () => requestAnimationFrame(moveNavLens));
+    setTimeout(moveNavLens, 60);
+    setTimeout(moveNavLens, 280);
+  }
+
+  // ── Desktop Cursor-Tracked Specular Glass Sheen ──
+  const GLASS_SEL = '.cartao, .disco, .numero, .nc-row';
+  document.addEventListener('pointermove', (ev) => {
+    const card = ev.target && ev.target.closest ? ev.target.closest(GLASS_SEL) : null;
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    card.style.setProperty('--mx', `${ev.clientX - rect.left}px`);
+    card.style.setProperty('--my', `${ev.clientY - rect.top}px`);
+  }, { passive: true });
+
+  // ── thecloud Accent Color Switcher ──
+  const accentPicker = $('ncAccentPicker');
+  const applyAccent = (accent) => {
+    const valid = ['blue', 'teal', 'indigo', 'purple', 'pink'];
+    const chosen = valid.includes(accent) ? accent : 'blue';
+    document.documentElement.setAttribute('data-accent', chosen);
+    if (accentPicker) {
+      accentPicker.querySelectorAll('.nc-accent-dot').forEach((dot) => {
+        dot.classList.toggle('ativo', dot.dataset.accent === chosen);
+      });
+    }
+    try { localStorage.setItem('nc_accent', chosen); } catch {}
+  };
+  let savedAccent = 'blue';
+  try { savedAccent = localStorage.getItem('nc_accent') || 'blue'; } catch {}
+  applyAccent(savedAccent);
+  if (accentPicker) {
+    accentPicker.querySelectorAll('.nc-accent-dot').forEach((dot) => {
+      dot.addEventListener('click', () => applyAccent(dot.dataset.accent));
+    });
+  }
 })();
